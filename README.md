@@ -2,6 +2,10 @@
 
 Isabelle/PIDE client for unmodified VS Code - no need to use a dedicated Isabelle fork of VSCodium
 
+**Supports [Isabelle2026](https://isabelle.in.tum.de/) and
+[Isabelle2025-2](https://isabelle.in.tum.de/website-Isabelle2025-2/).** Also on
+[Open VSX](https://open-vsx.org/extension/yfprojects/vscode-isabelle) for VSCodium.
+
 ![Finding a function with Ctrl+T, taking a proof outline for an induction as ghost text,
 letting Sledgehammer fill in both sorrys from the light bulb, typing ==> and seeing ⟹,
 completing lemma names, hovering a fact for its statement, and jumping into HOL's
@@ -44,12 +48,17 @@ and a tutorial theory to try things on. **Isabelle: Get Started** opens it again
 
 ### 1. Install the extension
 
-Search for "Isabelle/PIDE" in the Extensions view and install the one by yfprojects. From
-a terminal:
+Search for "Isabelle/PIDE" in the Extensions view and install the one by yfprojects
+([Marketplace listing](https://marketplace.visualstudio.com/items?itemName=yfprojects.vscode-isabelle)).
+From a terminal:
 
 ```bash
-code --install-extension yfprojects.vscode-isabelle`.
+code --install-extension yfprojects.vscode-isabelle
 ```
+
+Same for VSCodium and other editors that install from
+[Open VSX](https://open-vsx.org/extension/yfprojects/vscode-isabelle)
+or with `codium --install-extension yfprojects.vscode-isabelle`.
 
 Each release's `.vsix` is also on the
 [Releases page](https://github.com/real-yfprojects/vscode-isabelle/releases), for

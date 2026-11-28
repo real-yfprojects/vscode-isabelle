@@ -3,7 +3,6 @@
   "displayName": "Isabelle/PIDE",
   "description": "Isabelle proof assistant support for unmodified VS Code, on top of Isabelle's own language server.",
   "version": "2026.11.1",
-  "preview": true,
   "publisher": "yfprojects",
   "license": "BSD-3-Clause",
   "icon": "media/icon.png",
@@ -12,16 +11,23 @@
     "theme": "light"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Education",
+    "AI"
   ],
   "keywords": [
     "isabelle",
     "isabelle/hol",
+    "isabelle2026",
+    "isabelle2025",
     "hol",
     "isar",
     "pide",
+    "jedit",
+    "lsp",
     "proof assistant",
     "theorem prover",
+    "theorem proving",
     "interactive theorem proving",
     "formal verification"
   ],
