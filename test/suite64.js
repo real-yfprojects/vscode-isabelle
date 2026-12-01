@@ -359,10 +359,11 @@ async function run() {
   assert.match(outline.text, /hole 1, the sorry at line 3 of the candidate, goals:\n[\s\S]*length \(\[\] @ ys\)/)
   assert.match(outline.text, /hole 2, the sorry at line 6 of the candidate, goals:\n[\s\S]*length \(\(x # xs\) @ ys\)/)
   assert.match(outline.text, /ERROR \(\d+ ms\): oops\n\s+gives the proof up/)
-  // The step sleeps until a second has passed (SLEEP). On a failure, the candidate's own
-  // block: the runner's log shows only the first lines of the whole answer.
+  // The step sleeps until a second has passed (SLEEP). It need not head the list: a macOS
+  // runner once took 2 s over `apply simp_all`, which then came first. On a failure, the
+  // candidate's own block: the runner's log shows only the first lines of the whole answer.
   const sleeper = outline.text.slice(Math.max(0, outline.text.indexOf('apply (induct xs)') - 60))
-  assert.match(outline.text, /PROVED \(\d+ ms(, slow: prefer a faster proof)?\): apply \(induct xs\)[\s\S]*slowest steps:\n\s+\d{4,} ms, line 2: ML_val/,
+  assert.match(outline.text, /PROVED \(\d+ ms(, slow: prefer a faster proof)?\): apply \(induct xs\)[\s\S]*slowest steps:\n(?:\s+\d+ ms, line \d+: .*\n)*?\s+\d{4,} ms, line 2: ML_val/,
     'the slow step is not named:\n' + sleeper.slice(0, 1200))
   pass('an outline with sorry comes back with the goal of each hole; a slow step is named')
 
