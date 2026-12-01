@@ -134,17 +134,27 @@ you work elsewhere, and **Pause** stops the view from following the cursor. You 
 the view into a side bar, or open it in an editor tab beside the theory with the
 **Open in Editor** button in its title bar.
 
-To find Isabelle, the extension first checks `$ISABELLE_HOME`. After that it looks for an
-Isabelle release, such as `Isabelle2026` or `Isabelle2026.app`, where its installer puts
-it: in `/Applications`, `~/Applications`, your home folder and Downloads on macOS; in
-`~/Isabelle`, your home folder, your Desktop, Downloads and `C:\` on Windows; in your home
-folder, Downloads, `/opt` and `/usr/local` on Linux. It takes the newest it finds. On
-Windows, the extension sets up Isabelle's bundled Cygwin on its first start if Isabelle
-hasn't been started yet. If yours is somewhere else, set
-`isabelle.home` to the folder containing `bin/isabelle`, or on macOS to the app itself,
-such as `/Applications/Isabelle2026.app`. If you set it after Isabelle wasn't found, the
-extension picks it up straight away. Isabelle2026 comes as two macOS downloads, for Apple
-Silicon and for Intel Macs; use the one for your Mac.
+To find Isabelle, the extension uses the `isabelle.home` setting if it's set, then
+`$ISABELLE_HOME`. Otherwise it looks for an Isabelle release, such as `Isabelle2026` or
+`Isabelle2026.app`, where its installer puts it: in `/Applications`, `~/Applications`, your
+home folder and Downloads on macOS; in `~/Isabelle`, your home folder, your Desktop,
+Downloads and `C:\` on Windows; in your home folder, Downloads, `/opt` and `/usr/local` on
+Linux. It takes the newest it finds. On Windows, the extension sets up Isabelle's bundled
+Cygwin on its first start if Isabelle hasn't been started yet.
+
+To use another Isabelle, such as an older release or a clone of the Isabelle repository,
+run **Isabelle: Select Installation**. It lists the ones found and has a **Browse…** entry
+for any other folder; the server restarts on your choice. This sets `isabelle.home` to the
+folder containing `bin/isabelle`, or on macOS to the app itself, such as
+`/Applications/Isabelle2026.app`. The tooltip of the Isabelle item in the status bar names
+the installation in use and where it came from. If `$ISABELLE_HOME` is set but not used,
+because `isabelle.home` names another Isabelle or the variable names no Isabelle at all,
+the extension tells you. Note that a VS Code started from the Dock or Finder doesn't see
+variables exported in a terminal, so the setting is the more reliable way. The extended
+server from step 2 works only with a release, not with a repository clone.
+
+Isabelle2026 comes as two macOS downloads, for Apple Silicon and for Intel Macs; use the
+one for your Mac.
 
 ### 5. Pick a session for your project
 

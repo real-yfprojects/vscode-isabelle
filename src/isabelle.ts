@@ -12,7 +12,7 @@ import * as os from 'os'
 import * as path from 'path'
 import * as vscode from 'vscode'
 import { Executable } from 'vscode-languageclient/node'
-import { discoverIsabelleHome, IsabelleNotFound, searchRoots } from './discovery'
+import { IsabelleNotFound, Lookup, Resolved, resolveIsabelleHome, searchRoots } from './discovery'
 
 // Re-exported: callers and suites catch it from here, and it must stay one class.
 export { IsabelleNotFound }
@@ -34,13 +34,23 @@ export function toCygwinPath(p: string): string {
   return `/cygdrive/${m[1].toLowerCase()}/${m[2].replace(/\\/g, '/')}`
 }
 
-/** The setting, then $ISABELLE_HOME, then the usual install locations: see discovery.ts. */
-export function findIsabelleHome(): string {
-  return discoverIsabelleHome({
+/** What the lookup goes by: the setting, $ISABELLE_HOME and the usual install locations. */
+export function homeLookup(): Lookup {
+  return {
     configured: vscode.workspace.getConfiguration('isabelle').get<string>('home'),
     env: process.env.ISABELLE_HOME,
     roots: searchRoots(process.platform, os.homedir(), process.env),
-  })
+  }
+}
+
+/** The distribution to run and where it was named: see discovery.ts. */
+export function resolveHome(): Resolved {
+  return resolveIsabelleHome(homeLookup())
+}
+
+/** The setting, then $ISABELLE_HOME, then the usual install locations: see discovery.ts. */
+export function findIsabelleHome(): string {
+  return resolveHome().home
 }
 
 /**

@@ -13,7 +13,8 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 const { IsabelleNotFound, discoverIsabelleHome, distributionIn, isDistribution,
-  scanForDistribution, searchRoots } = require(path.join(__dirname, '..', 'out', 'discovery.js'))
+  scanForDistribution, searchRoots, resolveIsabelleHome, listDistributions, distributionAt,
+  distributionName } = require(path.join(__dirname, '..', 'out', 'discovery.js'))
 
 let passed = 0
 const pass = m => { passed++; console.log('PASS: ' + m) }
@@ -127,6 +128,53 @@ async function run() {
     assert.throws(() => discoverIsabelleHome({ roots: [path.join(tmp, 'missing'), broken + 'x'] }),
       err => err instanceof IsabelleNotFound && err.message.includes(path.join(tmp, 'missing')))
     pass('finding nothing is an error that says where it looked')
+
+    // --- where it came from, and an $ISABELLE_HOME passed over ------------------------
+    const clone = distribution(path.join(dir('repos'), 'isabelle'))  // no ISABELLE_IDENTIFIER
+    assert.deepStrictEqual(resolveIsabelleHome({ roots }), { home: plain, source: 'scan' })
+    assert.deepStrictEqual(resolveIsabelleHome({ env: clone, roots }), { home: clone, source: 'env' })
+    assert.deepStrictEqual(resolveIsabelleHome({ configured: plain, env: clone, roots }),
+      { home: plain, source: 'setting', ignoredEnv: { value: clone, reason: 'overridden' } })
+    pass('the lookup says where the distribution came from, and when the setting overrode $ISABELLE_HOME')
+
+    assert.deepStrictEqual(resolveIsabelleHome({ configured: plain, env: plain + path.sep, roots }),
+      { home: plain, source: 'setting' })
+    assert.deepStrictEqual(resolveIsabelleHome({ configured: mac.app, env: mac.resources, roots: [] }),
+      { home: mac.resources, source: 'setting' })
+    pass('a variable naming the same distribution as the setting is not reported as overridden')
+
+    const nowhere = path.join(tmp, 'nothing')
+    assert.deepStrictEqual(resolveIsabelleHome({ env: nowhere, roots }),
+      { home: plain, source: 'scan', ignoredEnv: { value: nowhere, reason: 'invalid' } })
+    assert.deepStrictEqual(resolveIsabelleHome({ configured: plain, env: nowhere, roots }).ignoredEnv,
+      { value: nowhere, reason: 'invalid' })
+    assert.throws(() => resolveIsabelleHome({ env: nowhere, roots: [] }),
+      err => err instanceof IsabelleNotFound && err.message.includes(nowhere))
+    assert.throws(() => resolveIsabelleHome({ configured: wrong, env: clone, roots }),
+      err => err instanceof IsabelleNotFound && err.message.includes(clone))
+    pass('an $ISABELLE_HOME that is no distribution is reported, not silently skipped')
+
+    // --- what the installation picker offers ------------------------------------------
+    const listed = listDistributions({ configured: clone, env: plain, roots: [path.join(tmp, 'plain'), both] })
+    assert.deepStrictEqual(listed.map(c => c.home), [clone, plain, newer.resources, path.join(both, 'Isabelle2025-2.app')])
+    assert.deepStrictEqual(listed[0].sources, [{ kind: 'setting' }])
+    assert.deepStrictEqual(listed[1].sources, [{ kind: 'env' }, { kind: 'scan', root: path.join(tmp, 'plain') }])
+    pass('the picker lists the setting, the variable and every release found, each once, older ones too')
+
+    assert.strictEqual(distributionAt(clone), clone)
+    assert.strictEqual(distributionAt(clone + path.sep), clone)
+    assert.strictEqual(distributionAt(path.join(clone, 'bin')), clone)
+    assert.strictEqual(distributionAt(path.join(clone, 'bin', 'isabelle')), clone)
+    assert.strictEqual(distributionAt(mac.app), mac.resources)
+    assert.strictEqual(distributionAt(path.join(clone, 'etc')), undefined)
+    assert.strictEqual(distributionAt(nowhere), undefined)
+    pass('Browse… takes the folder, an .app, its bin folder or bin/isabelle for the distribution')
+
+    fs.writeFileSync(path.join(plain, 'etc', 'ISABELLE_IDENTIFIER'), 'Isabelle2026\n')
+    assert.deepStrictEqual(distributionName(plain), { name: 'Isabelle2026', release: true })
+    assert.deepStrictEqual(distributionName(clone), { name: 'isabelle', release: false })
+    assert.deepStrictEqual(distributionName(mac.resources), { name: 'Isabelle2026', release: false })
+    pass('a distribution is named by its identifier, else by its folder or .app')
 
     // --- where each platform looks ---------------------------------------------------
     const mine = searchRoots('darwin', '/Users/u')

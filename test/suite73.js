@@ -75,7 +75,8 @@ async function drive() {
   pass('a wrong isabelle.home shows as a failed server, naming the path')
 
   const commands = await vscode.commands.getCommands(true)
-  for (const command of ['isabelle.restartServer', 'isabelle.checkInstallation', 'isabelle.gettingStarted']) {
+  for (const command of ['isabelle.restartServer', 'isabelle.checkInstallation', 'isabelle.gettingStarted',
+    'isabelle.selectInstallation']) {
     assert.ok(commands.includes(command), `${command} must exist while Isabelle is missing`)
   }
   pass('the commands the error and the walkthrough point at exist')

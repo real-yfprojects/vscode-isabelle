@@ -228,6 +228,10 @@
         "title": "Isabelle: Check Installation"
       },
       {
+        "command": "isabelle.selectInstallation",
+        "title": "Isabelle: Select Installation"
+      },
+      {
         "command": "isabelle.revealFonts",
         "title": "Isabelle: Show Font Folder"
       },
@@ -261,7 +265,7 @@
           {
             "id": "isabelle",
             "title": "Connect Isabelle",
-            "description": "The extension runs your Isabelle2026 or Isabelle2025-2 distribution; the VSCodium bundled with it is not needed. It is found automatically in the usual places.\n[Check Isabelle](command:isabelle.checkInstallation)\n[Download Isabelle](https://isabelle.in.tum.de/)",
+            "description": "The extension runs your Isabelle2026 or Isabelle2025-2 distribution; the VSCodium bundled with it is not needed. It is found automatically in the usual places; to use another one, such as a repository clone, select it.\n[Check Isabelle](command:isabelle.checkInstallation)\n[Select Installation](command:isabelle.selectInstallation)\n[Download Isabelle](https://isabelle.in.tum.de/)",
             "media": {
               "markdown": "media/walkthrough/isabelle.md"
             },
@@ -530,7 +534,7 @@
         "isabelle.home": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Path to the Isabelle distribution (the directory containing `bin/isabelle`). Empty: use `$ISABELLE_HOME`, then well-known install locations."
+          "markdownDescription": "Path to the Isabelle distribution (the directory containing `bin/isabelle`), such as a release or a repository clone. Empty: use `$ISABELLE_HOME`, then well-known install locations. When set, it takes precedence over `$ISABELLE_HOME`. **Isabelle: Select Installation** lists the distributions found."
         },
         "isabelle.logic": {
           "type": "string",

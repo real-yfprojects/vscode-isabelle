@@ -6,7 +6,8 @@ import { CloseAction, ErrorAction, ErrorHandler, LanguageClient, LanguageClientO
   ServerOptions, State } from 'vscode-languageclient/node'
 import { isRunning, killTree } from './process_tree'
 import { buildServerOptions, checkWholeTheory, cygwinUninitialized, extendedServer, serverExitHint,
-  findIsabelleHome, initCygwin, IsabelleNotFound, serverArguments, stageExtendedJar } from './isabelle'
+  initCygwin, IsabelleNotFound, resolveHome, serverArguments, stageExtendedJar } from './isabelle'
+import { homeChangeIsOwn, installationOf, selectInstallation, warnIgnoredEnv } from './installation_picker'
 import { caretPerspective, checkingExtent } from './status_items'
 import { SymbolTable } from './symbols'
 import { SymbolRenderer } from './decorations'
@@ -89,6 +90,7 @@ let status: IsabelleStatus | undefined
 let heapWatch: HeapWatch | undefined
 let extensionPath = ''
 let globalStoragePath = ''
+let extensionContext: vscode.ExtensionContext | undefined
 let extendedJar: string | undefined
 let runningJar: string | undefined
 const abbrevs = new AbbrevStore()
@@ -100,6 +102,24 @@ export const ISABELLE_SELECTOR: vscode.DocumentSelector =
 function log(message: string): void {
   output.appendLine(message)
   console.log('[isabelle] ' + message)
+}
+
+/**
+ * Find the distribution to run, as findIsabelleHome does, and also show it in the status
+ * bar's tooltip and warn when $ISABELLE_HOME is set and yet not what runs. Throws
+ * IsabelleNotFound as the lookup does.
+ */
+function lookUpHome(): string {
+  let resolved
+  try {
+    resolved = resolveHome()
+  } catch (err) {
+    status?.setInstallation(undefined)
+    throw err
+  }
+  status?.setInstallation(installationOf(resolved))
+  if (extensionContext) void warnIgnoredEnv(extensionContext, resolved, log)
+  return resolved.home
 }
 
 /**
@@ -163,7 +183,7 @@ async function startClient(): Promise<void> {
   // Re-resolve on every start rather than reusing the value cached at activation:
   // otherwise changing isabelle.home and restarting the server silently keeps using
   // the old distribution.
-  const home = findIsabelleHome()
+  const home = lookUpHome()
   if (home !== isabelleHome) {
     if (isabelleHome !== undefined) log(`Isabelle home changed to ${home}, reloading symbols`)
     isabelleHome = home
@@ -453,10 +473,13 @@ async function stopClient(): Promise<void> {
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   output = vscode.window.createOutputChannel('Isabelle')
   context.subscriptions.push(output)
+  extensionContext = context
   /* First, so that a missing Isabelle installation shows on it too. */
   status = new IsabelleStatus()
   context.subscriptions.push(status,
     vscode.commands.registerCommand('isabelle.showOutput', () => output.show(true)),
+    /* First too: with no Isabelle found, choosing one is what the user needs. */
+    vscode.commands.registerCommand('isabelle.selectInstallation', () => selectInstallation(isabelleHome)),
     // Test hook: what the status bar item currently says.
     vscode.commands.registerCommand('isabelle.statusBarState', () => status?.snapshot()))
   /* Build lines only mean a build while the server is still coming up; the same line
@@ -499,7 +522,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   let home: string
   try {
-    home = findIsabelleHome()
+    home = lookUpHome()
   } catch (err) {
     serverFailed(err)
     awaitInstallation(context)
@@ -527,7 +550,7 @@ function awaitInstallation(context: vscode.ExtensionContext): void {
   retryLookup = start => {
     let home: string
     try {
-      home = findIsabelleHome()
+      home = lookUpHome()
     } catch (err) {
       /* Asked for explicitly: say so. From the setting, which the Settings editor writes
          while the path is still being typed, the status bar is enough. */
@@ -725,6 +748,8 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
        said so. Offered rather than done: a restart costs a heap load. */
     vscode.workspace.onDidChangeConfiguration(async e => {
       if (!e.affectsConfiguration('isabelle.home') || !client) return
+      // The installation picker restarts the server itself.
+      if (homeChangeIsOwn()) return
       const choice = await vscode.window.showInformationMessage(
         'Isabelle: Home changed. Restart the language server to use it?', 'Restart Server')
       if (choice) await vscode.commands.executeCommand('isabelle.restartServer')
@@ -816,9 +841,9 @@ function reportStartupFailure(err: unknown): void {
   const message = err instanceof Error ? err.message : String(err)
   log(`Startup failed: ${message}`)
   if (err instanceof IsabelleNotFound) {
-    void vscode.window.showErrorMessage(message, 'Open Settings', 'Setup Guide').then(choice => {
-      if (choice === 'Open Settings') {
-        void vscode.commands.executeCommand('workbench.action.openSettings', 'isabelle.home')
+    void vscode.window.showErrorMessage(message, 'Select Installation…', 'Setup Guide').then(choice => {
+      if (choice === 'Select Installation…') {
+        void vscode.commands.executeCommand('isabelle.selectInstallation')
       } else if (choice === 'Setup Guide') {
         void vscode.commands.executeCommand('isabelle.gettingStarted')
       }

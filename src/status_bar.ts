@@ -7,7 +7,7 @@
  */
 
 import * as vscode from 'vscode'
-import { Progress, ServerPhase, StaleEntry, StatusView, TOOLTIP_COMMANDS, caretPerspective,
+import { Installation, Progress, ServerPhase, StaleEntry, StatusView, TOOLTIP_COMMANDS, caretPerspective,
   statusView, summarize } from './status_items'
 import type { TheoriesResponse } from './theories_panel'
 import { checkWholeTheory, serverArguments } from './isabelle'
@@ -28,6 +28,7 @@ export class IsabelleStatus {
   private launched: number | undefined
   private view: StatusView | undefined
   private controls = false
+  private installation: Installation | undefined
 
   constructor() {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90)
@@ -69,6 +70,12 @@ export class IsabelleStatus {
     this.render()
   }
 
+  /** The distribution being started, or none when the lookup failed. */
+  setInstallation(installation: Installation | undefined): void {
+    this.installation = installation
+    this.render()
+  }
+
   setStale(files: readonly StaleEntry[]): void {
     this.stale = files
     this.render()
@@ -93,6 +100,7 @@ export class IsabelleStatus {
       nextPerspective: configured,
       controls: this.controls,
       stale: this.stale,
+      installation: this.installation,
     })
     this.item.text = this.view.text
     const tooltip = new vscode.MarkdownString(this.view.tooltip)
@@ -113,6 +121,7 @@ export class IsabelleStatus {
       server: this.server,
       progress: this.progress,
       stale: this.stale,
+      installation: this.installation,
     }
   }
 

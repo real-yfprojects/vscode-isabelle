@@ -48,6 +48,20 @@ export interface StatusInput {
   controls: boolean
   /** Files of the heap image that changed since the server started; see heap_files.ts. */
   stale?: readonly StaleEntry[]
+  /** The distribution last launched, or found; undefined while none is. */
+  installation?: Installation
+}
+
+/** The Isabelle distribution in use, as the tooltip names it. */
+export interface Installation {
+  home: string
+  /** Its ISABELLE_IDENTIFIER, or its folder's name when it has none. */
+  name: string
+  /** False for a repository clone or snapshot: no ISABELLE_IDENTIFIER. */
+  release: boolean
+  source: 'setting' | 'env' | 'scan'
+  /** $ISABELLE_HOME, when it is set and yet not what runs; see discovery.ts. */
+  ignoredEnv?: { value: string, reason: 'overridden' | 'invalid' }
 }
 
 export interface StaleEntry {
@@ -71,6 +85,7 @@ export const TOOLTIP_COMMANDS = [
   'isabelle-theories.focus',
   'isabelle.toggleWholeTheoryChecking',
   'isabelle.showStaleFiles',
+  'isabelle.selectInstallation',
 ]
 
 /** Isabelle's own default for vscode_caret_perspective (src/Tools/VSCode/etc/options). */
@@ -235,6 +250,30 @@ function staleSection(stale: readonly StaleEntry[], logic: string, controls: boo
   return lines.join('\n')
 }
 
+const SOURCE: Record<Installation['source'], string> = {
+  setting: 'from isabelle.home',
+  env: 'from $ISABELLE_HOME',
+  scan: 'found automatically',
+}
+
+/**
+ * Which Isabelle runs, and from where: a developer with a release and a repository clone
+ * side by side otherwise has no way to tell which one checked their proofs.
+ */
+export function installationLines(installation: Installation): string[] {
+  const name = escapeMarkdown(installation.name) + (installation.release ? '' : ' (development)')
+  const lines = [`Installation: ${name}, ${escapeMarkdown(SOURCE[installation.source])}`,
+    escapeMarkdown(installation.home)]
+  const ignored = installation.ignoredEnv
+  if (ignored) {
+    lines.push(`**Not used:** ${escapeMarkdown('$ISABELLE_HOME')} = ${escapeMarkdown(ignored.value)}, ` +
+      (ignored.reason === 'overridden'
+        ? 'since isabelle.home takes precedence'
+        : 'which is not an Isabelle distribution'))
+  }
+  return lines
+}
+
 export function statusView(input: StatusInput): StatusView {
   let icon: string
   let parts: string[] = []
@@ -260,6 +299,8 @@ export function statusView(input: StatusInput): StatusView {
       ? ` (${checkingExtent(input.nextPerspective)} after a restart)`
       : ''))
 
+  /* Change installation even without controls: it is registered first thing, and with no
+     Isabelle found it is the one link that helps. */
   const links = input.controls
     ? [
         '[Change session](command:isabelle.selectSession)',
@@ -267,6 +308,7 @@ export function statusView(input: StatusInput): StatusView {
         '[Show output](command:isabelle.showOutput)',
       ]
     : ['[Show output](command:isabelle.showOutput)']
+  links.push('[Change installation](command:isabelle.selectInstallation)')
   if (progress !== undefined) links.push('[Theories view](command:isabelle-theories.focus)')
   if (input.controls) {
     links.push(`[${input.wholeTheory ? 'Check near the cursor only' : 'Check the whole theory'}]` +
@@ -279,6 +321,7 @@ export function statusView(input: StatusInput): StatusView {
     ...(stale.length > 0 ? [staleSection(stale, input.logic, input.controls)] : []),
     // Two trailing spaces: a Markdown hard break, so the facts read as one block.
     facts.join('  \n'),
+    ...(input.installation ? [installationLines(input.installation).join('  \n')] : []),
     links.join(' · '),
   ].join('\n\n')
 

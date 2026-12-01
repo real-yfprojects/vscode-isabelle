@@ -7,7 +7,7 @@ const assert = require('assert')
 const path = require('path')
 
 const { statusView, summarize, busy, settling, escapeMarkdown, TOOLTIP_COMMANDS,
-        caretPerspective, checkingExtent } =
+        caretPerspective, checkingExtent, installationLines } =
   require(path.join(__dirname, '..', 'out', 'status_items.js'))
 
 let passed = 0
@@ -188,8 +188,28 @@ async function run() {
   // Before activation gets far enough to register the session and server commands.
   t = view({ server: 'failed', controls: false }).tooltip
   assert.deepStrictEqual([...t.matchAll(/\(command:([\w.-]+)\)/g)].map(m => m[1]),
-    ['isabelle.showOutput'])
-  pass('without controls the tooltip offers only the output')
+    ['isabelle.showOutput', 'isabelle.selectInstallation'])
+  pass('without controls the tooltip offers only the output, and choosing an installation')
+
+  // --- the installation ----------------------------------------------------------
+  const release = { home: '/Applications/Isabelle2026.app/Contents/Resources', name: 'Isabelle2026',
+    release: true, source: 'scan' }
+  t = view({ installation: release }).tooltip
+  assert.ok(t.includes('Installation: Isabelle2026, found automatically'), t)
+  assert.ok(t.includes(escapeMarkdown(release.home)))
+  assert.ok(t.includes('[Change installation](command:isabelle.selectInstallation)'))
+  assert.ok(!view({}).tooltip.includes('Installation:'), 'no line while none is known')
+  const clone = { home: '/Users/u/isabelle/Repos', name: 'Repos', release: false, source: 'setting',
+    ignoredEnv: { value: '/opt/Isabelle_dev', reason: 'overridden' } }
+  const lines = installationLines(clone)
+  assert.ok(lines[0].includes(`Repos (development), ${escapeMarkdown('from isabelle.home')}`), lines[0])
+  assert.ok(lines[2].includes(escapeMarkdown('/opt/Isabelle_dev')) &&
+    lines[2].includes('isabelle.home takes precedence'), lines[2])
+  assert.ok(installationLines({ ...release, source: 'env' })[0]
+    .includes(escapeMarkdown('from $ISABELLE_HOME')))
+  assert.ok(installationLines({ ...release, ignoredEnv: { value: '/x', reason: 'invalid' } })[2]
+    .includes('not an Isabelle distribution'))
+  pass('the tooltip names the installation, where it came from, and an $ISABELLE_HOME it passed over')
 
   assert.strictEqual(escapeMarkdown('a_b*[c](d)'), 'a\\_b\\*\\[c\\]\\(d\\)')
   assert.ok(view({ logic: 'My_Session' }).tooltip.includes('**Isabelle session: My\\_Session**'))
