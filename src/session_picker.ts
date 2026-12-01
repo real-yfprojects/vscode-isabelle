@@ -19,6 +19,7 @@
  */
 
 import * as vscode from 'vscode'
+import type { ImageOverride } from './isabelle'
 import { Session, readSessions, sessionDirsFor, stalenessWarning } from './sessions'
 import { IconKind, PickItem, pickItems, openSessions } from './session_items'
 
@@ -68,6 +69,13 @@ export function workspaceRoots(): string[] {
   ]
 }
 
+/**
+ * What happens before a new image is put in the settings: 'go' to write them and
+ * restart, 'built' when its image was built in the background first (session_switch.ts),
+ * 'stop' when that build failed or was cancelled and nothing is to change.
+ */
+export type Prebuild = (image: ImageOverride, label: string) => Promise<'go' | 'built' | 'stop'>
+
 /* The status bar item that shows the session lives in status_bar.ts, which follows the
    settings this writes. */
 export class SessionPicker implements vscode.Disposable {
@@ -79,6 +87,8 @@ export class SessionPicker implements vscode.Disposable {
   /* Files already warned about, so the prompt appears once per server run. */
   private warned = new Set<string>()
   private readonly watcher = vscode.workspace.createFileSystemWatcher('**/ROOT')
+  /** Set by extension.ts: builds the next image while the running server keeps working. */
+  prebuild: Prebuild | undefined
 
   constructor(private readonly log: (msg: string) => void) {
     const forget = () => { this.sessions = undefined }
@@ -185,6 +195,13 @@ export class SessionPicker implements vscode.Disposable {
        chosen session's own directory so every session the picker offers actually starts. */
     const existing = cfg.get<string[]>('sessionDirs') ?? []
     const dirs = sessionDirsFor(this.cachedSessions(), logic, existing)
+    /* With a server running, build the new image beside it first, so that the restart
+       below only loads it; the settings change only once it is there. */
+    const label = `${logic}${requirements ? ' (requirements)' : ''}`
+    const prebuilt = this.prebuild
+      ? await this.prebuild({ logic, requirements, sessionDirs: dirs }, label)
+      : 'go'
+    if (prebuilt === 'stop') return
     if (dirs.length !== existing.length) {
       await cfg.update('sessionDirs', dirs, target)
     }
@@ -199,9 +216,11 @@ export class SessionPicker implements vscode.Disposable {
        whether that heap exists -- measured at ~20s per Isabelle invocation, which a
        picker cannot spend. The server reports its own build via build_started, which is
        the honest source. */
-    void vscode.window.showInformationMessage(
-      `Isabelle session: ${logic}${global ? ', saved in your user settings since no folder is open' : ''}. ` +
-      'Restarting the server; if its heap image is missing it will be built first, ' +
-      'which can take a while.')
+    const saved = global ? ', saved in your user settings since no folder is open' : ''
+    void vscode.window.showInformationMessage(prebuilt === 'built'
+      ? `Isabelle session: ${logic}${saved}. Its image is built; the server restarts on it.`
+      : `Isabelle session: ${logic}${saved}. ` +
+        'Restarting the server; if its heap image is missing it will be built first, ' +
+        'which can take a while.')
   }
 }

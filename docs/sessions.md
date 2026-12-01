@@ -148,6 +148,25 @@ question -- it builds *ancestors*, reports "nothing to build" for a session whos
 requirements image is missing, and takes 23s. The server reports its own build through
 `build_started`, which is honest and free.
 
+### Switching without stopping: the background build
+
+The image is fixed per process and a missing one is built inside `initialize`. A plain
+restart onto a new session therefore leaves nothing checkable until the build ends. Yet
+the running server is fine to keep using. So when a server is running, `SessionPicker.apply`
+first has `src/session_switch.ts` start a *second* `vscode_server` with the new image's
+arguments (`ImageOverride`), speak just enough JSON-RPC to send `initialize`, and relay
+its `window/logMessage` build lines into a cancellable notification. The answer to
+`initialize` means the heap exists: the process is killed, the settings are written, and
+the restart finds the image up to date and only loads it.
+
+Why not `isabelle build`: under `-R` the image is the synthetic
+`S_requirements(ANCESTOR)` that only `Sessions.background` constructs, so only the
+server's own `build_session` builds the right thing. The settings change only after a
+successful build, so a failed or cancelled build leaves everything as it was. A second
+choice while one builds cancels the first. The builder also boots the prover on the new
+heap before it answers, a few seconds that are the price of not reimplementing the
+server's session background.
+
 ### Building in a terminal
 
 **Isabelle: Open Terminal**, and the *Isabelle* profile in the terminal panel's `+` menu,

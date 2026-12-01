@@ -29,6 +29,7 @@ export class IsabelleStatus {
   private view: StatusView | undefined
   private controls = false
   private installation: Installation | undefined
+  private next: string | undefined
 
   constructor() {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90)
@@ -76,6 +77,12 @@ export class IsabelleStatus {
     this.render()
   }
 
+  /** The image being built in the background to switch to, or undefined. */
+  setNextImage(next: string | undefined): void {
+    this.next = next
+    this.render()
+  }
+
   setStale(files: readonly StaleEntry[]): void {
     this.stale = files
     this.render()
@@ -101,6 +108,7 @@ export class IsabelleStatus {
       controls: this.controls,
       stale: this.stale,
       installation: this.installation,
+      next: this.next,
     })
     this.item.text = this.view.text
     const tooltip = new vscode.MarkdownString(this.view.tooltip)
@@ -122,6 +130,7 @@ export class IsabelleStatus {
       progress: this.progress,
       stale: this.stale,
       installation: this.installation,
+      next: this.next,
     }
   }
 

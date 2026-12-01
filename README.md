@@ -171,8 +171,10 @@ from a prebuilt image, and only your own theories are checked live. If you later
 theory that is part of the image, the extension warns you, because that change won't
 reach the verification cache the other theories build upon.
 
-The first start after choosing a session builds its image, which takes a while. Later
-starts reuse it.
+Choosing a session while Isabelle is running doesn't stop your work: the new session's
+image is built in the background, with a notification you can cancel, while the current
+one keeps checking your theories. Once the image is built, Isabelle restarts on it. If the
+build fails, nothing changes. Later starts reuse the image.
 
 With a stock Isabelle2025-2, building the image fails for sessions that import theories
 from outside their parent session: the server reports a missing heap image. The extended

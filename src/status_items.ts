@@ -50,6 +50,8 @@ export interface StatusInput {
   stale?: readonly StaleEntry[]
   /** The distribution last launched, or found; undefined while none is. */
   installation?: Installation
+  /** The session image being built in the background to switch to; see session_switch.ts. */
+  next?: string
 }
 
 /** The Isabelle distribution in use, as the tooltip names it. */
@@ -86,6 +88,7 @@ export const TOOLTIP_COMMANDS = [
   'isabelle.toggleWholeTheoryChecking',
   'isabelle.showStaleFiles',
   'isabelle.selectInstallation',
+  'isabelle.cancelSessionSwitch',
 ]
 
 /** Isabelle's own default for vscode_caret_perspective (src/Tools/VSCode/etc/options). */
@@ -287,9 +290,15 @@ export function statusView(input: StatusInput): StatusView {
   // Only a running server has an image to be out of date against.
   const stale = input.server === 'running' ? input.stale ?? [] : []
   if (stale.length > 0) parts = [...parts, `${stale.length} stale`]
+  if (input.next !== undefined) parts = [...parts, `building ${input.next}`]
   const text = [statusText(input.logic, input.requirements, icon), ...parts].join(' · ')
 
   const facts = [`Server: ${serverLine(input)}`]
+  if (input.next !== undefined) {
+    facts.push(`Next: ${escapeMarkdown(input.next)}, its image building in the background; ` +
+      'the server switches to it once it is built ' +
+      '([cancel](command:isabelle.cancelSessionSwitch))')
+  }
   // Progress only means something while the server that reported it is up.
   const progress = input.server === 'running' ? input.progress : undefined
   if (progress !== undefined) facts.push(`Theories: ${theoriesLine(progress)}`)

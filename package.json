@@ -232,6 +232,10 @@
         "title": "Isabelle: Select Installation"
       },
       {
+        "command": "isabelle.cancelSessionSwitch",
+        "title": "Isabelle: Cancel the Background Session Build"
+      },
+      {
         "command": "isabelle.revealFonts",
         "title": "Isabelle: Show Font Folder"
       },

@@ -211,6 +211,16 @@ async function run() {
     .includes('not an Isabelle distribution'))
   pass('the tooltip names the installation, where it came from, and an $ISABELLE_HOME it passed over')
 
+  // --- a session image building in the background ---------------------------------
+  v = view({ next: 'HOL-Analysis (requirements)' })
+  assert.strictEqual(v.text, '$(library) MainResults · building HOL-Analysis (requirements)')
+  assert.ok(v.tooltip.includes('Next: ' + escapeMarkdown('HOL-Analysis')), v.tooltip)
+  assert.ok(v.tooltip.includes('(command:isabelle.cancelSessionSwitch)'))
+  for (const cmd of [...v.tooltip.matchAll(/\(command:([\w.-]+)(\?[^)]*)?\)/g)].map(m => m[1])) {
+    assert.ok(TOOLTIP_COMMANDS.includes(cmd), `${cmd} is not trusted`)
+  }
+  pass('a background build shows on the item, with a trusted link to cancel it')
+
   assert.strictEqual(escapeMarkdown('a_b*[c](d)'), 'a\\_b\\*\\[c\\]\\(d\\)')
   assert.ok(view({ logic: 'My_Session' }).tooltip.includes('**Isabelle session: My\\_Session**'))
   pass('names and messages cannot inject markdown')

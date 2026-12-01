@@ -7,6 +7,7 @@ import { CloseAction, ErrorAction, ErrorHandler, LanguageClient, LanguageClientO
 import { isRunning, killTree } from './process_tree'
 import { buildServerOptions, checkWholeTheory, cygwinUninitialized, extendedServer, serverExitHint,
   initCygwin, IsabelleNotFound, resolveHome, serverArguments, stageExtendedJar } from './isabelle'
+import { SessionSwitch } from './session_switch'
 import { homeChangeIsOwn, installationOf, selectInstallation, warnIgnoredEnv } from './installation_picker'
 import { caretPerspective, checkingExtent } from './status_items'
 import { SymbolTable } from './symbols'
@@ -86,6 +87,7 @@ let theoriesPanel: TheoriesPanel | undefined
 let simplifierTrace: SimplifierTracePanel | undefined
 let graphview: GraphviewPanel | undefined
 let sessionPicker: SessionPicker | undefined
+let sessionSwitch: SessionSwitch | undefined
 let status: IsabelleStatus | undefined
 let heapWatch: HeapWatch | undefined
 let extensionPath = ''
@@ -614,6 +616,18 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
 
   sessionPicker = new SessionPicker(msg => output.appendLine(msg))
   context.subscriptions.push(sessionPicker)
+  /* With a server running, a new session's image is built beside it (session_switch.ts),
+     so that work goes on with the old image until the new one can simply be loaded. */
+  const switcher = new SessionSwitch(log)
+  sessionSwitch = switcher
+  context.subscriptions.push(switcher,
+    switcher.onDidChange(next => status?.setNextImage(next)),
+    vscode.commands.registerCommand('isabelle.cancelSessionSwitch', () => switcher.cancel()))
+  sessionPicker.prebuild = async (image, label) => {
+    if (!client || client.state !== State.Running || !isabelleHome) return 'go'
+    const executable = buildServerOptions(isabelleHome, process.platform, runningJar, image)
+    return await switcher.build(label, executable) === 'built' ? 'built' : 'stop'
+  }
   heapWatch = new HeapWatch(() => sessionPicker?.scan() ?? [], log)
   heapWatch.register(context.subscriptions)
   context.subscriptions.push(heapWatch.onDidChange(files => status?.setStale(files)))

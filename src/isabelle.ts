@@ -267,19 +267,33 @@ export function checkWholeTheory(cfg: vscode.WorkspaceConfiguration): boolean {
   return explicit ?? cfg.get<boolean>('continuousChecking') === true
 }
 
-export function serverArguments(platform: NodeJS.Platform = process.platform): string[] {
+/**
+ * A session image to start with instead of the one the settings name: what a background
+ * build of the next image (session_switch.ts) runs, while the settings still describe
+ * the server that is running.
+ */
+export interface ImageOverride {
+  logic: string
+  requirements: boolean
+  sessionDirs: string[]
+}
+
+export function serverArguments(
+  platform: NodeJS.Platform = process.platform, image?: ImageOverride,
+): string[] {
   const cfg = vscode.workspace.getConfiguration('isabelle')
   const args: string[] = []
 
-  const logic = cfg.get<string>('logic')?.trim()
+  const logic = image ? image.logic : cfg.get<string>('logic')?.trim()
   /* -R builds the image of a session's *requirements* rather than the session itself,
      which is the setup you want while editing that session's own theories: everything
      they import comes from a heap and is never re-checked, while the files you are
      editing stay live. Plain -l loads the named session itself, so its theories are
      already in the image and PIDE treats them as loaded rather than editable. */
-  if (logic) args.push(cfg.get<boolean>('logicRequirements') ? '-R' : '-l', logic)
+  const requirements = image ? image.requirements : cfg.get<boolean>('logicRequirements')
+  if (logic) args.push(requirements ? '-R' : '-l', logic)
 
-  for (const dir of cfg.get<string[]>('sessionDirs') ?? []) {
+  for (const dir of (image ? image.sessionDirs : cfg.get<string[]>('sessionDirs')) ?? []) {
     if (dir.trim()) args.push('-d', serverPath(dir.trim(), platform))
   }
   /* The infoview shows the proof state in a section of its own, so the command's messages
@@ -384,8 +398,9 @@ export function terminalOptions(
  */
 export function buildServerOptions(
   isabelleHome: string, platform: NodeJS.Platform = process.platform, extendedJar?: string,
+  image?: ImageOverride,
 ): Executable {
-  const args = serverArguments(platform)
+  const args = serverArguments(platform, image)
   const env = childEnv(platform)
   /* A native path list: on Windows getsettings converts CLASSPATH with `cygpath -p`,
      which expects the Windows form, separator included. */
