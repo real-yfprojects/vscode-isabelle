@@ -148,6 +148,20 @@ question -- it builds *ancestors*, reports "nothing to build" for a session whos
 requirements image is missing, and takes 23s. The server reports its own build through
 `build_started`, which is honest and free.
 
+### Choosing from a ROOT file, and ROOT files outside the workspace
+
+Files named `ROOT` are the `isabelle-root` language. That language is what activates the
+extension when a ROOT is opened on its own and what the CodeLens and the editor-title
+button select (`src/root_lens.ts`). Each `session` entry gets two lenses, *boot with its
+requirements* (`-R`) and *boot with it itself* (`-l`); the one in force says so. They are
+placed by the offset of the `session` keyword. `stripComments` blanks comments to spaces
+rather than dropping them, so offsets into the stripped text are offsets into the file.
+
+The scan counts every ROOT open in an editor, with its unsaved text, besides the ones
+under the workspace folders. That way a developer who opens `src/HOL/Analysis/ROOT` from a
+repository clone outside the workspace finds its sessions in the picker, marked with the
+file they come from. Choosing one registers its directory with `-d`, like any other.
+
 ### Switching without stopping: the background build
 
 The image is fixed per process and a missing one is built inside `initialize`. A plain
@@ -165,7 +179,7 @@ server's own `build_session` builds the right thing. The settings change only af
 successful build, so a failed or cancelled build leaves everything as it was. A second
 choice while one builds cancels the first. The builder also boots the prover on the new
 heap before it answers, a few seconds that are the price of not reimplementing the
-server's session background.
+server's session background. Pinned by `suite75.js`.
 
 ### Building in a terminal
 

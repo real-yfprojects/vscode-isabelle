@@ -11,7 +11,7 @@ const os = require('os')
 
 const { stripComments, tokenize, parseRoot, sessionForFile, depth, orderSessions,
         isAncestor, recommendedSession, findRootFiles, readSessions,
-        heapSessions, stalenessWarning, sessionDirsFor } =
+        heapSessions, stalenessWarning, sessionDirsFor, isUnder } =
   require(path.join(__dirname, '..', 'out', 'sessions.js'))
 const { pickItems, statusText, statusTooltip, openSessions } =
   require(path.join(__dirname, '..', 'out', 'session_items.js'))
@@ -299,6 +299,38 @@ async function run() {
   fs.writeFileSync(path.join(broken, 'ROOT'), 'session (* unterminated\n')
   assert.doesNotThrow(() => readSessions([broken]))
   pass('a malformed ROOT is skipped rather than thrown')
+
+  // --- where each session stands in its ROOT, for the CodeLens above it ------------
+  const rootText = '(* The (* nested *) header *)\nchapter HOL\n\n' +
+    'session "HOL-Analysis" (main timing) in Analysis = HOL +\n  theories Analysis\n\n' +
+    '  (* a comment *) session Sub = "HOL-Analysis" +\n  theories S\n'
+  assert.strictEqual(stripComments(rootText).length, rootText.length)
+  assert.strictEqual(stripComments('a\n(* x\ny *)\nb').split('\n').length, 4,
+    'a line break inside a comment stays one, so lines keep their numbers')
+  const placed = parseRoot(rootText, '/r/src/HOL/ROOT')
+  assert.deepStrictEqual(placed.map(s => rootText.slice(s.offset, s.offset + 7)), ['session', 'session'])
+  assert.deepStrictEqual(placed.map(s => rootText.slice(0, s.offset).split('\n').length), [4, 7])
+  pass('each session records the offset of its `session` keyword, comments notwithstanding')
+
+  // --- ROOT files open in an editor, wherever they are -----------------------------
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'isa-ws-'))
+  fs.writeFileSync(path.join(ws, 'ROOT'), 'session OnDisk = HOL +\n  theories A\n')
+  const loose = path.join(os.tmpdir(), 'isabelle-clone', 'src', 'HOL', 'Analysis', 'ROOT')
+  const withOpen = readSessions([ws], 4, [
+    { file: loose, text: 'session "HOL-Analysis" = HOL +\n  theories Analysis\n' },
+    // The workspace's own ROOT, open with unsaved edits: read once, as edited.
+    { file: path.join(ws, 'ROOT'), text: 'session Edited = HOL +\n  theories A\n' },
+  ])
+  assert.deepStrictEqual(withOpen.map(s => s.name).sort(), ['Edited', 'HOL-Analysis'])
+  assert.strictEqual(withOpen.find(s => s.name === 'HOL-Analysis').root, loose)
+  assert.ok(isUnder(path.join(ws, 'ROOT'), [ws]) && !isUnder(loose, [ws]))
+  assert.ok(!isUnder(ws, [ws]) && !isUnder(ws + '-other' + path.sep + 'ROOT', [ws]))
+  pass('a ROOT open in an editor counts, outside the workspace too, with its unsaved text')
+
+  const looseRows = pickItems(withOpen, [], 'HOL', [loose])
+  assert.ok(looseRows.find(i => i.session === 'HOL-Analysis').detail.includes(`from ${loose}`))
+  assert.strictEqual(looseRows.find(i => i.session === 'Edited').detail, undefined)
+  pass('the picker says which sessions come from a loose ROOT file')
 
   console.log(passed + ' checks passed')
   console.log('SUITE25_OK')

@@ -8,6 +8,7 @@ import { isRunning, killTree } from './process_tree'
 import { buildServerOptions, checkWholeTheory, cygwinUninitialized, extendedServer, serverExitHint,
   initCygwin, IsabelleNotFound, resolveHome, serverArguments, stageExtendedJar } from './isabelle'
 import { SessionSwitch } from './session_switch'
+import { registerRootLens } from './root_lens'
 import { homeChangeIsOwn, installationOf, selectInstallation, warnIgnoredEnv } from './installation_picker'
 import { caretPerspective, checkingExtent } from './status_items'
 import { SymbolTable } from './symbols'
@@ -628,6 +629,7 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
     const executable = buildServerOptions(isabelleHome, process.platform, runningJar, image)
     return await switcher.build(label, executable) === 'built' ? 'built' : 'stop'
   }
+  registerRootLens(context.subscriptions, sessionPicker, switcher)
   heapWatch = new HeapWatch(() => sessionPicker?.scan() ?? [], log)
   heapWatch.register(context.subscriptions)
   context.subscriptions.push(heapWatch.onDidChange(files => status?.setStale(files)))

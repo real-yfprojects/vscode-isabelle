@@ -6,6 +6,7 @@
  */
 
 import type * as vscode from 'vscode'
+import * as path from 'path'
 import { Session, depth, orderSessions, recommendedSession, sessionForFile } from './sessions'
 
 /**
@@ -41,7 +42,10 @@ export function openSessions(sessions: Session[], files: string[]): string[] {
  */
 export function pickItems(
   sessions: Session[], editing: string[], current: string | undefined,
+  /** ROOT files open in an editor outside the workspace, whose sessions say so. */
+  looseRoots: string[] = [],
 ): PickItem[] {
+  const loose = new Set(looseRoots.map(f => path.resolve(f).toLowerCase()))
   const ordered = orderSessions(sessions)
   const recommended = recommendedSession(sessions, editing)
   const items: PickItem[] = []
@@ -51,6 +55,7 @@ export function pickItems(
     if (s.name === recommended) marks.push('recommended: lowest session you have open')
     else if (editing.includes(s.name)) marks.push('open in an editor')
     if (s.name === current) marks.push('current')
+    if (loose.has(path.resolve(s.root).toLowerCase())) marks.push(`from ${s.root}, open in an editor`)
 
     /* The star outranks the check: which session is in force is already on the status
        bar and repeated in the detail, whereas the recommendation is the one thing the

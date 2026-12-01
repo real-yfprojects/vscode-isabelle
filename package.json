@@ -57,6 +57,16 @@
           ".thy"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "isabelle-root",
+        "aliases": [
+          "Isabelle ROOT"
+        ],
+        "filenames": [
+          "ROOT"
+        ],
+        "configuration": "./root-language-configuration.json"
       }
     ],
     "commands": [
@@ -230,6 +240,15 @@
       {
         "command": "isabelle.selectInstallation",
         "title": "Isabelle: Select Installation"
+      },
+      {
+        "command": "isabelle.useRootSession",
+        "title": "Isabelle: Boot with the Requirements of This ROOT's Session",
+        "icon": "$(library)"
+      },
+      {
+        "command": "isabelle.useSessionImage",
+        "title": "Isabelle: Use Session Image"
       },
       {
         "command": "isabelle.cancelSessionSwitch",
@@ -783,6 +802,13 @@
       }
     ],
     "menus": {
+      "editor/title": [
+        {
+          "command": "isabelle.useRootSession",
+          "when": "editorLangId == isabelle-root",
+          "group": "navigation"
+        }
+      ],
       "view/title": [
         {
           "command": "isabelle.theoriesRefresh",
@@ -806,6 +832,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "isabelle.useSessionImage",
+          "when": "false"
+        },
+        {
+          "command": "isabelle.useRootSession",
+          "when": "editorLangId == isabelle-root"
+        },
         {
           "command": "isabelle.gotoCommand",
           "when": "false"

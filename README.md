@@ -164,12 +164,19 @@ gets checked from scratch each time Isabelle starts. For a larger project, that 
 minutes.
 
 To avoid that, run **Isabelle: Select Session Image**, or click the session name in the
-status bar. It lists the sessions defined in your workspace's `ROOT` files. Pick the
+status bar. It lists the sessions defined in your workspace's `ROOT` files, and in any
+`ROOT` file open in an editor, even one outside the workspace. Pick the
 session you're working in. If you edit theories in several sessions, pick the lowest one,
 meaning the one the others build on. Everything that session depends on is then loaded
 from a prebuilt image, and only your own theories are checked live. If you later edit a
 theory that is part of the image, the extension warns you, because that change won't
 reach the verification cache the other theories build upon.
+
+You can also start from the `ROOT` file itself. Above each `session` entry, a CodeLens
+offers **Edit *S*: boot with its requirements** (the image of everything *S* imports, so
+that *S*'s own theories are live) and **Boot with *S* itself**. The library button in the
+editor's title bar does the first for the file's session. This works for any `ROOT` file
+you open, such as `src/HOL/Analysis/ROOT` in a clone of the Isabelle repository.
 
 Choosing a session while Isabelle is running doesn't stop your work: the new session's
 image is built in the background, with a notification you can cancel, while the current

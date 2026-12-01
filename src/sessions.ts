@@ -32,9 +32,11 @@ export interface Session {
   dirs: string[]
   /** The ROOT file this came from, for diagnostics. */
   root: string
+  /** Offset of its `session` keyword in the ROOT text, for a CodeLens above it. */
+  offset?: number
 }
 
-interface Token { value: string; quoted: boolean }
+interface Token { value: string; quoted: boolean; offset?: number }
 
 /* Clause keywords. A quoted occurrence is a name, not a keyword, which is why tokens
    carry `quoted` -- `directories "theories"` must not end the directory list. */
@@ -44,15 +46,20 @@ const CLAUSE = new Set([
 ])
 const ENTRY = new Set(['session', 'chapter', 'chapter_definition'])
 
-/** ML-style comments nest, so a regex cannot do this. */
+/**
+ * ML-style comments nest, so a regex cannot do this. Each comment character becomes a
+ * space (a line break stays one), so that offsets into the result are offsets into the
+ * text: the CodeLens above a session is placed by them.
+ */
 export function stripComments(text: string): string {
   let out = ''
   let depth = 0
   let i = 0
+  const blank = (c: string) => (c === '\n' || c === '\r' ? c : ' ')
   while (i < text.length) {
-    if (text.startsWith('(*', i)) { depth++; i += 2 }
-    else if (depth > 0 && text.startsWith('*)', i)) { depth--; i += 2 }
-    else if (depth > 0) { i++ }
+    if (text.startsWith('(*', i)) { depth++; i += 2; out += '  ' }
+    else if (depth > 0 && text.startsWith('*)', i)) { depth--; i += 2; out += '  ' }
+    else if (depth > 0) { out += blank(text[i]); i++ }
     // A quoted string outside a comment may legitimately contain "(*".
     else if (text[i] === '"') {
       const start = i++
@@ -74,17 +81,18 @@ export function tokenize(text: string): Token[] {
     if (/\s/.test(c)) { i++; continue }
     if (c === '"') {
       let value = ''
+      const offset = i
       i++
       while (i < src.length && src[i] !== '"') {
         if (src[i] === '\\' && i + 1 < src.length) { value += src[i + 1]; i += 2 }
         else { value += src[i]; i++ }
       }
       i++
-      tokens.push({ value, quoted: true })
+      tokens.push({ value, quoted: true, offset })
       continue
     }
     if (c === '(' || c === ')' || c === '=' || c === '+') {
-      tokens.push({ value: c, quoted: false })
+      tokens.push({ value: c, quoted: false, offset: i })
       i++
       continue
     }
@@ -92,7 +100,7 @@ export function tokenize(text: string): Token[] {
     while (j < src.length && !/[\s()"]/.test(src[j]) && src[j] !== '=' && src[j] !== '+') j++
     // A lone token of punctuation we do not model: consume one char so we cannot loop.
     if (j === i) j++
-    tokens.push({ value: src.slice(i, j), quoted: false })
+    tokens.push({ value: src.slice(i, j), quoted: false, offset: i })
     i = j
   }
   return tokens
@@ -122,6 +130,7 @@ export function parseRoot(text: string, rootPath: string): Session[] {
   let i = 0
   while (i < tokens.length) {
     if (!keyword(tokens[i], 'session')) { i++; continue }
+    const offset = tokens[i].offset
     i++
     const name = tokens[i]
     if (name === undefined) break
@@ -183,7 +192,7 @@ export function parseRoot(text: string, rootPath: string): Session[] {
       i++
     }
 
-    sessions.push({ name: name.value, parent, imports, dirs, root: rootPath })
+    sessions.push({ name: name.value, parent, imports, dirs, root: rootPath, offset })
   }
 
   return sessions
@@ -226,13 +235,41 @@ export function findRootFiles(roots: string[], maxDepth = 4): string[] {
   return found
 }
 
-export function readSessions(roots: string[], maxDepth = 4): Session[] {
+/**
+ * The sessions of every ROOT under `roots`, and of `extra` ROOT files besides: those open
+ * in an editor, wherever they are. A developer opens src/HOL/Analysis/ROOT from a
+ * repository clone that is not the workspace, and expects its sessions on offer.
+ *
+ * `extra` carries the text as the editor has it, unsaved edits included; a file found by
+ * both routes is read once, from the editor.
+ */
+export function readSessions(
+  roots: string[], maxDepth = 4, extra: Array<{ file: string, text: string }> = [],
+): Session[] {
   const sessions: Session[] = []
+  const open = new Set(extra.map(e => path.resolve(e.file).toLowerCase()))
   for (const root of findRootFiles(roots, maxDepth)) {
+    if (open.has(path.resolve(root).toLowerCase())) continue
     try { sessions.push(...parseRoot(fs.readFileSync(root, 'utf8'), root)) }
     catch { /* An unreadable or malformed ROOT must not take the picker down. */ }
   }
+  const seen = new Set<string>()
+  for (const e of extra) {
+    const key = path.resolve(e.file).toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    try { sessions.push(...parseRoot(e.text, e.file)) } catch { /* as above */ }
+  }
   return sessions
+}
+
+/** Whether `file` lies under one of `roots`: a ROOT open from elsewhere is "loose". */
+export function isUnder(file: string, roots: string[]): boolean {
+  const f = path.resolve(file).toLowerCase()
+  return roots.some(r => {
+    const rel = path.relative(path.resolve(r).toLowerCase(), f)
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+  })
 }
 
 /** Session owning `file`, by the directory rule Resources.find_theory uses. */

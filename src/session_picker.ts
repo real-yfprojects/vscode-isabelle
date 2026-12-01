@@ -18,9 +18,10 @@
  * is the lowest session currently open, not the focused one. See sessions.ts.
  */
 
+import * as path from 'path'
 import * as vscode from 'vscode'
 import type { ImageOverride } from './isabelle'
-import { Session, readSessions, sessionDirsFor, stalenessWarning } from './sessions'
+import { Session, isUnder, readSessions, sessionDirsFor, stalenessWarning } from './sessions'
 import { IconKind, PickItem, pickItems, openSessions } from './session_items'
 
 export { PickItem, IconKind, pickItems, openSessions, statusText, statusTooltip }
@@ -69,6 +70,18 @@ export function workspaceRoots(): string[] {
   ]
 }
 
+/** A ROOT file, by name: Isabelle accepts no other spelling. */
+export function isRootFile(file: string): boolean {
+  return path.basename(file) === 'ROOT'
+}
+
+/** ROOT files open in an editor, with their text as edited. */
+export function openRootDocuments(): Array<{ file: string, text: string }> {
+  return vscode.workspace.textDocuments
+    .filter(d => d.uri.scheme === 'file' && isRootFile(d.fileName))
+    .map(d => ({ file: d.fileName, text: d.getText() }))
+}
+
 /**
  * What happens before a new image is put in the settings: 'go' to write them and
  * restart, 'built' when its image was built in the background first (session_switch.ts),
@@ -87,6 +100,7 @@ export class SessionPicker implements vscode.Disposable {
   /* Files already warned about, so the prompt appears once per server run. */
   private warned = new Set<string>()
   private readonly watcher = vscode.workspace.createFileSystemWatcher('**/ROOT')
+  private readonly subscriptions: vscode.Disposable[] = []
   /** Set by extension.ts: builds the next image while the running server keeps working. */
   prebuild: Prebuild | undefined
 
@@ -95,18 +109,41 @@ export class SessionPicker implements vscode.Disposable {
     this.watcher.onDidCreate(forget)
     this.watcher.onDidChange(forget)
     this.watcher.onDidDelete(forget)
+    /* A ROOT open in an editor counts wherever it is, with its unsaved text, so opening,
+       closing and editing one changes the sessions on offer too. */
+    const forgetRoot = (d: vscode.TextDocument) => { if (isRootFile(d.fileName)) forget() }
+    this.subscriptions.push(
+      vscode.workspace.onDidOpenTextDocument(forgetRoot),
+      vscode.workspace.onDidCloseTextDocument(forgetRoot),
+      vscode.workspace.onDidChangeTextDocument(e => forgetRoot(e.document)))
   }
 
-  dispose(): void { this.watcher.dispose() }
+  dispose(): void {
+    this.watcher.dispose()
+    for (const d of this.subscriptions) d.dispose()
+  }
+
+  /** What a scan covers: the workspace folders, and the ROOT files open in editors. */
+  private scanKey(roots: string[]): string {
+    return [...roots, '', ...openRootDocuments().map(d => d.file)].join('\n')
+  }
 
   /** Re-scan ROOT files, for when it is asked for. */
   scan(): Session[] {
     const roots = workspaceRoots()
+    const open = openRootDocuments()
     this.scans++
-    this.sessions = readSessions(roots)
-    this.scannedRoots = roots.join('\n')
-    this.log(`session scan: ${this.sessions.length} session(s) in ${roots.length} folder(s)`)
+    this.sessions = readSessions(roots, 4, open)
+    this.scannedRoots = this.scanKey(roots)
+    this.log(`session scan: ${this.sessions.length} session(s) in ${roots.length} folder(s)` +
+      ` and ${open.length} open ROOT file(s)`)
     return this.sessions
+  }
+
+  /** The sessions a ROOT file defines, as the last scan read them. */
+  sessionsIn(file: string): Session[] {
+    const key = path.resolve(file).toLowerCase()
+    return this.cachedSessions().filter(s => path.resolve(s.root).toLowerCase() === key)
   }
 
   /**
@@ -115,7 +152,7 @@ export class SessionPicker implements vscode.Disposable {
    * that found no session at all, an empty list having looked like no scan yet.
    */
   private cachedSessions(): Session[] {
-    if (this.sessions === undefined || this.scannedRoots !== workspaceRoots().join('\n')) {
+    if (this.sessions === undefined || this.scannedRoots !== this.scanKey(workspaceRoots())) {
       return this.scan()
     }
     return this.sessions
@@ -161,15 +198,16 @@ export class SessionPicker implements vscode.Disposable {
     const sessions = this.scan()
     if (sessions.length === 0) {
       void vscode.window.showInformationMessage(
-        'No Isabelle ROOT files found in this workspace, so there are no project sessions ' +
-        'to choose from. The server keeps using the configured logic image.')
+        'No Isabelle ROOT files found in this workspace or open in an editor, so there are ' +
+        'no project sessions to choose from. The server keeps using the configured logic image.')
       return
     }
 
     const cfg = vscode.workspace.getConfiguration('isabelle')
     const current = cfg.get<string>('logic')?.trim() || 'HOL'
     const chosen = await vscode.window.showQuickPick(
-      withIcons(pickItems(sessions, this.editingSessions(), current)),
+      withIcons(pickItems(sessions, this.editingSessions(), current,
+        openRootDocuments().map(d => d.file).filter(f => !isUnder(f, workspaceRoots())))),
       {
         title: 'Isabelle session image',
         placeHolder: 'Imports of the chosen session load from a heap instead of being re-checked',
