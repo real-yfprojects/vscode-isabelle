@@ -8,11 +8,14 @@ are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and
 - [ ] highlight which proof a `qed` belongs to on hover/cursor
 - [ ] Agents add a description to tool calls as the first argument, which the Claude Code
   panel displays
+- [ ] Profiling tools (currently only AI has access to this data)
 - [ ] check that warnings are displayed in the Problems panel correctly (e.g. the `sat_set`
   warning isn't shown)
+- [ ] fix Ci warnings
+- [ ] `ML_Heap.share_common_data ()` button to recover RAM and other RAM management
+- [ ] isabelle_try tool should run in the background sooner/always (and report some time stats)
 
 ### High
-- [ ] `ML_Heap.share_common_data ()` button to recover RAM
 - [ ] Hanging PIDE: not pinned down why line 648 hadn't started at 18:10. Unconfirmed
   candidate in the source: after an edit, the theory's new run waits for its previous run to
   end (`deps = delay :: Execution.active_tasks name`). That run can't be interrupted
