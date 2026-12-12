@@ -153,7 +153,8 @@ async function phase(mode, theory) {
   assert.ok(clicked, 'the click found the name')
   const here = await until(`the caret at the definition (${mode})`, () => {
     const c = caret()
-    return c && c.file === file && c.line === DEFINITION ? c : undefined
+    return c && c.file === file && c.line === DEFINITION && c.character === c.text.indexOf('twice')
+      ? c : undefined
   }, 30000, () => caret())
   assert.strictEqual(here.character, here.text.indexOf('twice'),
     'on the name in the definition, not at the start of its line')
@@ -191,13 +192,15 @@ async function phase(mode, theory) {
     const library = await vscode.commands.executeCommand('isabelle.infoviewClickDefinition', '^rev$')
     assert.ok(library, 'the click found the name')
     console.log(`  rev: ${library.command} ${library.arg}`)
-    const there = await until(`the caret in List.thy (${mode})`, () => {
+    /* The caret is where the extension puts it after it has shown the document (caret.ts), so
+       List.thy is the active editor, at 0:0, for a moment before the caret reaches the name:
+       wait for the name, not for the file. */
+    const there = await until(`the caret on rev in List.thy (${mode})`, () => {
       const c = caret()
-      return c && path.basename(c.file) === 'List.thy' ? c : undefined
+      return c && path.basename(c.file) === 'List.thy' && c.text.slice(c.character).startsWith('rev')
+        ? c : undefined
     }, 60000, () => caret())
-    assert.ok(there.text.slice(there.character).startsWith('rev'),
-      `on the name rev in the line that defines it: ${JSON.stringify(there)}`)
-    assert.ok(there.line > 0)
+    assert.ok(there.line > 0, `in the line that defines rev: ${JSON.stringify(there)}`)
     pass(`${mode}: a name of the library goes to its definition in List.thy, on the name (${library.command})`)
   }
 

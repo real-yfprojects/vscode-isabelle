@@ -87,7 +87,7 @@ function shard(suites, index, count, jobs) {
 const PURE = new Set(['suite25', 'suite27', 'suite28', 'suite29', 'suite31', 'suite32',
                     'suite34', 'suite38', 'suite41', 'suite42', 'suite44', 'suite46',
                     'suite48', 'suite49', 'suite60', 'suite63', 'suite66', 'suite67',
-                    'suite70', 'suite72'])
+                    'suite70', 'suite72', 'suite76'])
 
 /**
  * Suites that assert nothing the prover produces.
