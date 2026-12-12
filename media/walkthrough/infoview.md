@@ -10,4 +10,8 @@ The goals and messages of the command at the cursor, in the bottom panel.
 
 Drag the Infoview into a side bar if you prefer it next to the text.
 
+**Ctrl+click** (Cmd+click on a Mac) a constant, type, class or other name in the goals or
+messages to go to its definition, in your theory or in the library. The name is underlined while
+you hold the key.
+
 Output of commands like `find_theorems`, `value` or `term` appears here too.

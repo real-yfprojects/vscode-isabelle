@@ -37,6 +37,7 @@ import * as vscode from 'vscode'
 import { LanguageClient } from 'vscode-languageclient/node'
 import { isabelleCss, MARGIN_SCRIPT, openIsabelleLink, scriptNonce } from './webview'
 import { INFOVIEW_CSS, InfoSection, InfoviewMode, InfoviewModel, infoviewBody } from './infoview_view'
+import { DEFINITION_CSS, DEFINITION_SCRIPT } from './definition_links'
 import { FIND_BAR_HTML, FIND_CSS, FIND_SCRIPT } from './find_bar'
 import { outputCommand } from './markup_action'
 import { decodeActive, Glyphs, renderPideOutput } from './pide_html'
@@ -121,6 +122,14 @@ export class Infoview implements vscode.WebviewViewProvider {
         const hit = this.activeElements().find(a => new RegExp(pattern).test(a.text))
         if (hit) await this.onMessage({ command: 'markupAction', arg: hit.arg }, 'view')
         return hit && { name: hit.name, text: hit.text }
+      }),
+      // Test hooks: the definition links shown, and a Ctrl+click on the first whose text
+      // matches, as the page posts it.
+      vscode.commands.registerCommand('isabelle.infoviewDefinitions', () => this.definitionLinks()),
+      vscode.commands.registerCommand('isabelle.infoviewClickDefinition', async (pattern: string) => {
+        const hit = this.definitionLinks().find(l => new RegExp(pattern).test(l.text))
+        if (hit) await this.onMessage({ command: hit.command, arg: hit.arg }, 'view')
+        return hit
       }),
       vscode.window.onDidChangeTextEditorSelection(e => {
         if (e.textEditor.document.languageId === 'isabelle') this.lastEditor = e.textEditor
@@ -221,10 +230,8 @@ export class Infoview implements vscode.WebviewViewProvider {
     return this.paused ? this.frozen : this.latest
   }
 
-  /* The active elements in what is shown, in order, from the spans both renderers make of
-     them (pide_html.ts, and the extended server's Pretty_Text_Panel.html): the element's
-     name, its text, and the span's data-arg. */
-  private activeElements(): { name: string; text: string; arg: string }[] {
+  /* Every string of the model: the goals, messages and headers of what is shown. */
+  private shownHtml(): string[] {
     const html: string[] = []
     const collect = (v: unknown): void => {
       if (typeof v === 'string') html.push(v)
@@ -232,8 +239,30 @@ export class Infoview implements vscode.WebviewViewProvider {
       else if (v && typeof v === 'object') Object.values(v).forEach(collect)
     }
     collect([this.shownLive, this.pins])
+    return html
+  }
+
+  /* The definition links in what is shown, in order, from the anchors both renderers make
+     of them (pide_html.ts, and the extended server's Pretty_Text_Panel.html): the command
+     the page posts for a Ctrl+click, its argument, and the name's text. */
+  private definitionLinks(): { command: string; arg: string; text: string }[] {
+    const unescape = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+    const found: { command: string; arg: string; text: string }[] = []
+    for (const s of this.shownHtml()) {
+      for (const m of s.matchAll(/<a data-command="(gotoSource|gotoCommand)" data-arg="([^"]*)">(.*?)<\/a>/gs)) {
+        found.push({ command: m[1], arg: unescape(m[2]), text: unescape(m[3].replace(/<[^>]*>/g, '')) })
+      }
+    }
+    return found
+  }
+
+  /* The active elements in what is shown, in order, from the spans both renderers make of
+     them (pide_html.ts, and the extended server's Pretty_Text_Panel.html): the element's
+     name, its text, and the span's data-arg. */
+  private activeElements(): { name: string; text: string; arg: string }[] {
     const found: { name: string; text: string; arg: string }[] = []
-    for (const s of html) {
+    for (const s of this.shownHtml()) {
       for (const m of s.matchAll(/data-command="markupAction" data-arg="([^"]*)"/g)) {
         const body = parseYxmlFailsafe(decodeActive(m[1]))
         const name = body.length && isElem(body[0]) ? body[0].name : ''
@@ -445,7 +474,7 @@ export class Infoview implements vscode.WebviewViewProvider {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
       content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
-<style>${isabelleCss()}${INFOVIEW_CSS}${FIND_CSS}
+<style>${isabelleCss()}${INFOVIEW_CSS}${FIND_CSS}${DEFINITION_CSS}
 ${inEditor ? 'body { background-color: var(--vscode-editor-background); }' : ''}</style>
 </head><body>
 ${FIND_BAR_HTML}
@@ -475,8 +504,9 @@ ${FIND_BAR_HTML}
       applyClosed();
     }
   });
+  ${DEFINITION_SCRIPT}
   document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-command]');
+    const btn = clickedCommand(e);
     if (btn) {
       e.preventDefault();
       vscode.postMessage({ command: btn.getAttribute('data-command'), arg: btn.getAttribute('data-arg') });

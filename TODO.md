@@ -2,7 +2,6 @@ Quick notes on open features and tasks; some may also be tracked elsewhere. Fini
 are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and in `docs/`.
 
 ### Release
-- [ ] Go to Def in InfoView
 - [ ] Isabelle panels in the left side bar all have the same name
 - [ ] auto close `\<open>` and `\<comment>`
 - [ ] highlight which proof a `qed` belongs to on hover/cursor

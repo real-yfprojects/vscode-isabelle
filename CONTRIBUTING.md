@@ -83,7 +83,9 @@ The infoview formats Isabelle2026's output itself (`src/pretty.ts`, `src/pide_ht
 `suite71` clicks what the infoview shows: it answers a dialog and takes a `try0` proof,
 on the stock server and then the extended one, through the message the page's click
 handler posts (`isabelle.infoviewClickActive`). It skips on Isabelle2025-2, which has
-no clickable output.
+no clickable output. `suite77` does the same for go to definition (`isabelle.infoviewClickDefinition`):
+a name of the theory and a name of the library, which on Isabelle2025-2 only the extended
+server links; `suite76` checks the page's Ctrl/Cmd handling without a prover.
 
 ## Changing the language server
 

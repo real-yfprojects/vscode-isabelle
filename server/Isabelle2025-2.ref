@@ -2,4 +2,4 @@
 # the tip of branch vscode-2025-2, which is the release commit 8d9ad3f298 plus the
 # backport, with vscode-skeletons, vscode-hover-info, vscode-completion-preview,
 # vscode-agent and vscode-sledgehammer-jobs merged in. Move this forward when the branch moves.
-54b4f5956854d8d758b0a77a4791e76670967c0e
+3459dbf65ea97855d366b9e260ba69639e8c7f7b

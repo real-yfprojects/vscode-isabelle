@@ -132,7 +132,8 @@ and in the Problems view. The **Isabelle Infoview**, in the bottom panel, shows 
 and messages of the command at the cursor. **Pin** keeps a command's goals in view while
 you work elsewhere, and **Pause** stops the view from following the cursor. You can drag
 the view into a side bar, or open it in an editor tab beside the theory with the
-**Open in Editor** button in its title bar.
+**Open in Editor** button in its title bar. Ctrl+click (Cmd+click on a Mac) a name in the
+view to go to its definition.
 
 To find Isabelle, the extension uses the `isabelle.home` setting if it's set, then
 `$ISABELLE_HOME`. Otherwise it looks for an Isabelle release, such as `Isabelle2026` or

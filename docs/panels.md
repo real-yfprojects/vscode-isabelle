@@ -120,6 +120,47 @@ The keys it handles have to stop at the document. VS Code's webview host forward
 keydown to the workbench from a listener on the inner window, so otherwise Ctrl+F and
 Escape would also act there.
 
+**Go to definition** is Ctrl+click (Cmd+click on a Mac) on a name, as in an editor
+(`definition_links.ts`). The prover marks each name with where it is defined, as a
+`def_file` and `def_line`, or as the `def_id` of a command. A theory being edited has only
+the second: the editor reads its commands from the buffer, so their positions carry an id and
+no file. Both reach the page as a link, whose `data-command` is `gotoSource`
+(`PIDE/goto_source_file`) or `gotoCommand` (`PIDE/goto_command`), with the definition's
+offset, so the caret lands on the name and not at the start of its line. `pide_html.ts` makes
+that for Isabelle2026's own output, and the extended server's `Pretty_Text_Panel.html` for the
+rest. Its first version linked only a `def_file` that the server could map, as a plain
+`file:` link to a line, so a name of the theory under edit had no link, and one of the library
+went to the start of a line. `Browser_Info.make_html` drops an entity's properties unless
+`make_ref` makes an element of them, so the client could not have recovered the `def_id`.
+The 2025-2 server had `PIDE/goto_command` but not `PIDE/goto_source_file`, which the
+`vscode-2025-2` branch now backports.
+
+**A stock Isabelle2026 server on Windows cannot follow a name of the library.** Given an
+offset, its `hyperlink_source_file` reads the file to turn the offset into a column, and
+for that passes the file's platform path (`C:\...`) to `Path.explode`, which refuses it
+(`Illegal character ":"`). The goto is dropped without a word. A name of the theory under
+edit uses `PIDE/goto_command`, which does not read a file, and works. The extended server
+keeps the path in its standard form (`File.standard_path`) there, and so works on both
+branches. A client-side fallback would have to map `~~/src/...` to the installation and
+count symbols to get a column itself.
+
+A plain click does nothing: the output is mostly names, and a click to select text or to
+put the mouse down in the view would jump. The page leaves a name without the look of a
+link, and underlines the one under the mouse while Ctrl or Cmd is held, reading the key
+from the mouse's events as well as the keyboard's, since a webview has key events only while
+it has the focus. Other clicks, such as a button, a path, a sendback or a dialog, act as
+before, and a name inside a sendback belongs to it on a plain click.
+
+A variable has a definition to go to when a command introduced it: one that `fixes` or `fix`
+declares, `obtain` yields, or the `thesis` of a goal. `x` in the goal of `lemma fixes x`
+goes to the `x` there, and an obtained `y` to the `y` of its `obtain`. A variable that a
+binder binds (`∀z`, `⋀z`) is not linked: the prover marks it as `bound`, with no
+definition behind it.
+
+Tested by `suite76` (the page script, against a stand-in for the DOM) and `suite77` (a name
+of the theory, a variable that a lemma fixes and a name of the library, followed on the
+stock server and then the extended one).
+
 Tested by `suite44` (the page body, pure), `suite6` (the stock backend) and `suite45`
 (the extended one, including a pin that follows its command through an edit),
 and `suite66` (find's matching, pure).
