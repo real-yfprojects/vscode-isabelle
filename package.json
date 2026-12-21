@@ -740,33 +740,39 @@
         {
           "id": "isabelle-theories",
           "name": "Theories",
+          "contextualTitle": "Isabelle Theories",
           "when": "config.isabelle.theoriesPanel || config.isabelle.extendedServer"
         },
         {
           "id": "isabelle-timing",
           "name": "Timing",
+          "contextualTitle": "Isabelle Timing",
           "when": "config.isabelle.theoriesPanel || config.isabelle.extendedServer",
           "visibility": "collapsed"
         },
         {
           "id": "isabelle-sledgehammer",
           "name": "Sledgehammer",
+          "contextualTitle": "Isabelle Sledgehammer",
           "type": "webview"
         },
         {
           "id": "isabelle-symbols",
           "name": "Symbols",
+          "contextualTitle": "Isabelle Symbols",
           "type": "webview"
         },
         {
           "id": "isabelle-documentation",
           "name": "Documentation",
+          "contextualTitle": "Isabelle Documentation",
           "type": "webview",
           "visibility": "collapsed"
         },
         {
           "id": "isabelle-query",
           "name": "Query",
+          "contextualTitle": "Isabelle Query",
           "type": "webview",
           "visibility": "collapsed",
           "when": "config.isabelle.queryPanel || config.isabelle.extendedServer"
@@ -774,6 +780,7 @@
         {
           "id": "isabelle-simplifier-trace",
           "name": "Simplifier Trace",
+          "contextualTitle": "Isabelle Simplifier Trace",
           "type": "webview",
           "visibility": "collapsed",
           "when": "config.isabelle.simplifierTrace || config.isabelle.extendedServer"
@@ -781,6 +788,7 @@
         {
           "id": "isabelle-graphview",
           "name": "Graph View",
+          "contextualTitle": "Isabelle Graph View",
           "type": "webview",
           "visibility": "collapsed",
           "when": "config.isabelle.graphview || config.isabelle.extendedServer"
@@ -790,6 +798,7 @@
         {
           "id": "isabelle-infoview",
           "name": "Isabelle Infoview",
+          "contextualTitle": "Isabelle Infoview",
           "type": "webview"
         }
       ]
