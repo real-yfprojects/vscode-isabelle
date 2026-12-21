@@ -30,6 +30,7 @@ export class IsabelleStatus {
   private controls = false
   private installation: Installation | undefined
   private next: string | undefined
+  private canFreeMemory = false
 
   constructor() {
     this.item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 90)
@@ -88,6 +89,12 @@ export class IsabelleStatus {
     this.render()
   }
 
+  /** Whether the running server can share common data in the prover's heap (memory.ts). */
+  setCanFreeMemory(can: boolean): void {
+    this.canFreeMemory = can
+    this.render()
+  }
+
   render(): void {
     const cfg = vscode.workspace.getConfiguration('isabelle')
     /* A server that is up keeps the extent it was started with; with none, the settings
@@ -109,6 +116,7 @@ export class IsabelleStatus {
       stale: this.stale,
       installation: this.installation,
       next: this.next,
+      canFreeMemory: this.canFreeMemory,
     })
     this.item.text = this.view.text
     const tooltip = new vscode.MarkdownString(this.view.tooltip)
@@ -131,6 +139,7 @@ export class IsabelleStatus {
       stale: this.stale,
       installation: this.installation,
       next: this.next,
+      canFreeMemory: this.canFreeMemory,
     }
   }
 

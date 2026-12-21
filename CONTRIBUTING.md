@@ -50,8 +50,8 @@ cause timeouts.
 The suites for the experimental panels (`suite15`, `17`, `30`, `33`, `36`), for the
 infoview's pins (`suite45`), for indentation (`suite37`), for inner-syntax colours
 (`suite39`), for find references (`suite51`, `suite52`), for checking while
-Sledgehammer runs (`suite53`) and for completion previews (`suite65`) run against the
-extended server when its jar is built, and skip themselves otherwise. Setting
+Sledgehammer runs (`suite53`), for completion previews (`suite65`) and for freeing the
+prover's memory (`suite82`) run against the extended server when its jar is built, and skip themselves otherwise. Setting
 `ISABELLE_PATCHED_HOME` points them at a hand-patched Isabelle instead.
 
 Some suites are not in the regression set:

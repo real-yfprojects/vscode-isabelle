@@ -52,6 +52,10 @@ export interface StatusInput {
   installation?: Installation
   /** The session image being built in the background to switch to; see session_switch.ts. */
   next?: string
+  /** The running server can be asked to share common data in the prover's heap, which
+      frees memory (src/memory.ts). Only the extended server can; the link is left out for
+      a stock one rather than offered and refused. */
+  canFreeMemory?: boolean
 }
 
 /** The Isabelle distribution in use, as the tooltip names it. */
@@ -89,6 +93,7 @@ export const TOOLTIP_COMMANDS = [
   'isabelle.showStaleFiles',
   'isabelle.selectInstallation',
   'isabelle.cancelSessionSwitch',
+  'isabelle.shareCommonData',
 ]
 
 /** Isabelle's own default for vscode_caret_perspective (src/Tools/VSCode/etc/options). */
@@ -319,6 +324,10 @@ export function statusView(input: StatusInput): StatusView {
     : ['[Show output](command:isabelle.showOutput)']
   links.push('[Change installation](command:isabelle.selectInstallation)')
   if (progress !== undefined) links.push('[Theories view](command:isabelle-theories.focus)')
+  // Only a server that is up has a heap to share.
+  if (input.controls && input.server === 'running' && input.canFreeMemory) {
+    links.push('[Free memory](command:isabelle.shareCommonData)')
+  }
   if (input.controls) {
     links.push(`[${input.wholeTheory ? 'Check near the cursor only' : 'Check the whole theory'}]` +
       '(command:isabelle.toggleWholeTheoryChecking)')

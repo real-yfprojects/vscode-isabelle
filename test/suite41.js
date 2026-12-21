@@ -221,6 +221,22 @@ async function run() {
   }
   pass('a background build shows on the item, with a trusted link to cancel it')
 
+  // --- freeing the prover's memory ---------------------------------------------------
+  const FREE = '[Free memory](command:isabelle.shareCommonData)'
+  assert.ok(view({ canFreeMemory: true }).tooltip.includes(FREE), 'offered on a running extended server')
+  assert.ok(!view({}).tooltip.includes('shareCommonData'),
+    'not offered when the server cannot do it: a stock server would only log the request')
+  assert.ok(!view({ canFreeMemory: false }).tooltip.includes('shareCommonData'))
+  // No heap to share without a server, and no command without the controls.
+  for (const server of ['off', 'starting', 'building', 'failed']) {
+    assert.ok(!view({ server, canFreeMemory: true }).tooltip.includes('shareCommonData'), server)
+  }
+  assert.ok(!view({ controls: false, canFreeMemory: true }).tooltip.includes('shareCommonData'),
+    'the command is registered with the controls')
+  assert.ok(TOOLTIP_COMMANDS.includes('isabelle.shareCommonData'), 'the link runs a trusted command')
+  assert.strictEqual(view({ canFreeMemory: true }).text, view({}).text, 'the item itself does not change')
+  pass('the tooltip offers freeing memory only while an extended server runs')
+
   assert.strictEqual(escapeMarkdown('a_b*[c](d)'), 'a\\_b\\*\\[c\\]\\(d\\)')
   assert.ok(view({ logic: 'My_Session' }).tooltip.includes('**Isabelle session: My\\_Session**'))
   pass('names and messages cannot inject markdown')

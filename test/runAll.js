@@ -20,7 +20,7 @@ const os = require('os')
 const path = require('path')
 
 // The set that is expected to be green at all times. The suites for the experimental
-// panels and server features (15, 17, 30, 33, 36, 37, 45, 62, 65) run against the extended server
+// panels and server features (15, 17, 30, 33, 36, 37, 45, 62, 65, 82) run against the extended server
 // when its jar is built, as in CI, and skip themselves otherwise (test/server_target.js).
 // suite24 also needs a project workspace, so it is not listed.
 const REGRESSION = ['suite', 'suite2', 'suite4', 'suite6', 'suite12', 'suite15', 'suite16',
@@ -32,7 +32,7 @@ const REGRESSION = ['suite', 'suite2', 'suite4', 'suite6', 'suite12', 'suite15',
                     'suite51', 'suite52', 'suite53', 'suite54', 'suite60', 'suite61', 'suite62',
                     'suite63', 'suite64', 'suite65', 'suite66', 'suite67',
                     'suite68', 'suite69', 'suite70', 'suite71', 'suite72', 'suite73', 'suite75',
-                    'suite76', 'suite77', 'suite78', 'suite79', 'suite80', 'suite81']
+                    'suite76', 'suite77', 'suite78', 'suite79', 'suite80', 'suite81', 'suite82']
 
 /**
  * Suites that need the editor to have focus: they type through VS Code's `type` command,

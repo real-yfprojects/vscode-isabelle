@@ -88,6 +88,10 @@ extension comes with an extended version of the server that adds them. It gives 
   `sorry` of a lemma, each result a click away above its `sorry`. A run stops at its first proof, says early when a step is
   false (a *falsification*), and reuses the provers' earlier answers. Proofs you edit
   meanwhile are checked at once, not after the run
+- **Isabelle: Free Prover Memory (Share Common Data)**, also a *Free memory* link in the
+  status bar's tooltip. After a long session the prover's memory holds many equal copies
+  of the same terms and theorems; this asks Poly/ML to merge them, as a session build does
+  before it saves its image. The prover may pause for a moment while it does
 - tools for AI agents (step 6)
 
 To turn it on, open the Settings (`Ctrl+,`, or `Cmd+,` on macOS), search for

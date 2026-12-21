@@ -26,6 +26,7 @@ import { Infoview } from './infoview'
 import { SymbolsPanel } from './symbols_panel'
 import { SledgehammerPanel } from './sledgehammer_panel'
 import { SledgehammerJobs, supportsJobs } from './sledgehammer_jobs'
+import { shareCommonData, supportsShareCommonData } from './memory'
 import { registerSpellChecker } from './spell_checker'
 import { DocumentationPanel } from './doc_panel'
 import { PreviewPanels } from './preview_panel'
@@ -332,6 +333,8 @@ async function startClient(): Promise<void> {
      overwrite that with a plain 'off'. */
   clientScope.push(c.onDidChangeState(e => {
     if (superseded()) return // the status bar belongs to the client that replaced this one
+    // initializeResult is set before the client says Running, so a restart is covered too.
+    status?.setCanFreeMemory(e.newState === State.Running && supportsShareCommonData(c))
     if (e.newState === State.Starting) {
       status?.setServer('starting')
       /* Every start, including the client's own restarts: each one runs the server's
@@ -460,6 +463,7 @@ async function stopClient(): Promise<void> {
   simplifierTrace = undefined
   graphview = undefined
   status?.setProgress(undefined)
+  status?.setCanFreeMemory(false)
   status?.setServer('off')
   heapWatch?.clear()
   const c = client
@@ -709,6 +713,8 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
     })),
     vscode.commands.registerCommand('isabelle.selectSession', () => sessionPicker?.pick()),
     vscode.commands.registerCommand('isabelle.showStaleFiles', showStaleFiles),
+    // Also what the status bar tooltip's "Free memory" link runs.
+    vscode.commands.registerCommand('isabelle.shareCommonData', () => shareCommonData(client, log)),
     // Test hooks: the heap image's workspace files and which of them changed, and taking
     // the baseline a server start would take, without a prover.
     vscode.commands.registerCommand('isabelle.heapWatchState', () => ({

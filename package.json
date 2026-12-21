@@ -226,6 +226,10 @@
         "title": "Isabelle: Show Files Changed Since the Heap Image Was Built"
       },
       {
+        "command": "isabelle.shareCommonData",
+        "title": "Isabelle: Free Prover Memory (Share Common Data)"
+      },
+      {
         "command": "isabelle.openTerminal",
         "title": "Isabelle: Open Terminal"
       },
