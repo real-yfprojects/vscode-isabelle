@@ -2,7 +2,6 @@ Quick notes on open features and tasks; some may also be tracked elsewhere. Fini
 are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and in `docs/`.
 
 ### Release
-- [ ] auto close `\<open>` and `\<comment>`
 - [ ] highlight which proof a `qed` belongs to on hover/cursor
 - [ ] Agents add a description to tool calls as the first argument, which the Claude Code
   panel displays
@@ -105,6 +104,13 @@ are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and
 ### Manual (human) work
 - [ ] Test query
 - [ ] Test `(*` auto closing
+- [ ] Test auto closing of `\<open>`, `\<comment>`, `\<^term>`, `\<lbrakk>` and `` ` `` (typed, `\open`,
+  `<<` from the completion list, the Symbols panel; Backspace and typing `\close`/`>>` over
+  the closer), Wrap Selection in Cartouche, typing `\` over a selection and picking from the
+  real list (type to filter by name or abbreviation, Esc), and `isabelle.autoCloseBlocks`
+  (Enter after `proof` and `begin`) on a real theory
+- [ ] decide whether `isabelle.autoCloseBlocks` should default to on; it writes the closer
+  right below the opener only when the next line is no body (see `src/block_text.ts`)
 - [ ] PR to upstream
   - [ ] review and clean up changes to upstream
   - [ ] contact upstream maintainers on the mailing list

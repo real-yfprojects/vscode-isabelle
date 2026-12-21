@@ -32,7 +32,7 @@ const REGRESSION = ['suite', 'suite2', 'suite4', 'suite6', 'suite12', 'suite15',
                     'suite51', 'suite52', 'suite53', 'suite54', 'suite60', 'suite61', 'suite62',
                     'suite63', 'suite64', 'suite65', 'suite66', 'suite67',
                     'suite68', 'suite69', 'suite70', 'suite71', 'suite72', 'suite73', 'suite75',
-                    'suite76', 'suite77']
+                    'suite76', 'suite77', 'suite78', 'suite79']
 
 /**
  * Suites that need the editor to have focus: they type through VS Code's `type` command,
@@ -44,7 +44,7 @@ const REGRESSION = ['suite', 'suite2', 'suite4', 'suite6', 'suite12', 'suite15',
  * of suite61 and suite62 never came -- their fallback for an unfocused window is not taken
  * when the window claims focus. These run after the others, one at a time.
  */
-const ALONE = new Set(['suite4', 'suite35', 'suite37', 'suite61', 'suite62'])
+const ALONE = new Set(['suite4', 'suite35', 'suite37', 'suite61', 'suite62', 'suite79'])
 
 /**
  * Seconds each suite took on the macOS CI runner (the slowest of the three), the longest of
@@ -87,7 +87,7 @@ function shard(suites, index, count, jobs) {
 const PURE = new Set(['suite25', 'suite27', 'suite28', 'suite29', 'suite31', 'suite32',
                     'suite34', 'suite38', 'suite41', 'suite42', 'suite44', 'suite46',
                     'suite48', 'suite49', 'suite60', 'suite63', 'suite66', 'suite67',
-                    'suite70', 'suite72', 'suite76'])
+                    'suite70', 'suite72', 'suite76', 'suite78'])
 
 /**
  * Suites that assert nothing the prover produces.
@@ -102,7 +102,7 @@ const PURE = new Set(['suite25', 'suite27', 'suite28', 'suite29', 'suite31', 'su
  * confusing failure, and the cost of being conservative is half a minute.
  */
 const NO_PROVER = new Set(['suite4', 'suite16', 'suite19', 'suite21', 'suite26', 'suite35',
-                           'suite40', 'suite43', 'suite50', 'suite69'])
+                           'suite40', 'suite43', 'suite50', 'suite69', 'suite79'])
 
 /**
  * Suites that must act before the extension activates: set the settings read at

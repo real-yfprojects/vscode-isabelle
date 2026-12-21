@@ -51,7 +51,8 @@ async function rewriterSettled(doc, ms = 10000) {
   let version = -1
   const quiet = await settled(async () => {
     const s = await vscode.commands.executeCommand('isabelle.shorthandsState')
-    const still = s.rewritesInFlight === 0 && s.commentEditsInFlight === 0 && doc.version === version
+    const still = s.rewritesInFlight === 0 && s.commentEditsInFlight === 0 &&
+      !s.cartoucheEditsInFlight && !s.blockEditsInFlight && !s.wrapEditsInFlight && doc.version === version
     version = doc.version
     return still
   }, still => still, ms)

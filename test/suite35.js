@@ -143,6 +143,250 @@ async function run() {
   assert.strictEqual(doc.lineAt(LINE).text, '"a (*) b"', 'no closer inside a string')
   pass('closers typed by hand and (* inside a string are left alone')
 
+  // ---------- \<open> and \<comment> close themselves (src/cartouche_close.ts) ----------
+  /* The buffer holds the ASCII escape, so VS Code cannot pair it: the extension puts the
+     `\<close>` in when the symbol is complete, however it was typed, and takes the one it put
+     in away again when the cartouche is closed by hand or its opener deleted. */
+  const OPEN = '\\<open>', CLOSE = '\\<close>'
+  r = await type('\\<open>')
+  assert.strictEqual(r.line, OPEN + CLOSE, 'a \\<open> typed by hand closes itself')
+  assert.strictEqual(r.caret, OPEN.length, 'the caret sits between the halves')
+  r = await type('\\open')
+  assert.strictEqual(r.line, OPEN + CLOSE, 'so does the \\open shorthand')
+  assert.strictEqual(r.caret, OPEN.length)
+  r = await type('\\open x \\close')
+  assert.strictEqual(r.line, `${OPEN} x ${CLOSE}`, 'a \\close typed at the end goes over the closer')
+  assert.strictEqual(r.caret, r.line.length)
+  r = await type('\\<open> x \\<close>')
+  assert.strictEqual(r.line, `${OPEN} x ${CLOSE}`, '... also when it is typed by hand')
+  r = await type('\\open a \\open b \\close \\close')
+  assert.strictEqual(r.line, `${OPEN} a ${OPEN} b ${CLOSE} ${CLOSE}`, 'nested cartouches close one by one')
+  assert.strictEqual(r.caret, r.line.length)
+  pass('\\<open> closes with \\<close>, and typing \\<close> goes over it')
+
+  /* Backspace next to a rendered symbol is `isabelle.deleteLeft` (src/atomic.ts), which takes
+     the whole escape in one edit; elsewhere it falls through to the built-in. */
+  const backspace = async () => {
+    await vscode.commands.executeCommand('isabelle.deleteLeft')
+    await settle()
+  }
+  await type('\\open')
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, '', 'Backspace on the \\<open> of an empty cartouche takes it whole')
+  assert.strictEqual(editor.selection.active.character, 0)
+  await type('\\open x')
+  await backspace()
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, OPEN + CLOSE, 'one with something in it keeps its closer')
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, '', '... until it is empty')
+  pass('Backspace on an empty cartouche takes the pair')
+
+  r = await type('\\comment')
+  assert.strictEqual(r.line, `\\<comment> ${OPEN}${CLOSE}`, '\\<comment> gets its cartouche')
+  assert.strictEqual(r.caret, `\\<comment> ${OPEN}`.length, 'with the caret in it')
+  r = await type('\\comment note\\close')
+  assert.strictEqual(r.line, `\\<comment> ${OPEN} note${CLOSE}`, 'what is typed after it goes into the cartouche')
+  assert.strictEqual(r.caret, r.line.length)
+  r = await type('\\<comment>')
+  assert.strictEqual(r.line, `\\<comment> ${OPEN}${CLOSE}`, '... when typed by hand too')
+  await type('\\comment')
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, '\\<comment> ', 'Backspace in the empty cartouche leaves the symbol and its blank')
+  pass('\\<comment> gets a cartouche to write in')
+
+  // Where no closer is put in: a closer somebody wrote, a comment, in front of a word.
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, `${OPEN}x${CLOSE}`))
+  editor.selection = new vscode.Selection(LINE, OPEN.length + 1, LINE, OPEN.length + 1)
+  for (const ch of '\\close') { await keystroke(ch); await settle() }
+  assert.strictEqual(doc.lineAt(LINE).text, `${OPEN}x${CLOSE}${CLOSE}`, 'a closer written by hand is no closer of ours')
+
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, '(* a  b *)'))
+  editor.selection = new vscode.Selection(LINE, 5, LINE, 5)
+  for (const ch of '\\open') { await keystroke(ch); await settle() }
+  assert.strictEqual(doc.lineAt(LINE).text, `(* a ${OPEN} b *)`, 'a comment has no cartouches to close')
+
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'foo'))
+  editor.selection = new vscode.Selection(LINE, 0, LINE, 0)
+  for (const ch of '\\open') { await keystroke(ch); await settle() }
+  assert.strictEqual(doc.lineAt(LINE).text, OPEN + 'foo', 'nor in front of a word')
+
+  // Completing the symbol again, with its cartouche there already: the last > is retyped.
+  const spelled = `\\<comment> ${OPEN}old${CLOSE}`
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, spelled.replace('\\<comment>', '\\<comment')))
+  editor.selection = new vscode.Selection(LINE, 9, LINE, 9)
+  await keystroke('>')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, spelled, 'a \\<comment> that has its cartouche gets none')
+  pass('no closer for a closer written by hand, in a comment, in front of a word or an argument')
+
+  // The glyph is VS Code's own pair, from language-configuration.json.
+  r = await type('‹a›')
+  assert.strictEqual(r.line, '‹a›', 'the glyph pair closes, and › goes over its closer')
+  r = await type('‹')
+  assert.strictEqual(r.line, '‹›', '‹ closes itself')
+  pass('‹ closes with ›')
+
+  // ---------- the other brackets, and the symbols that take a cartouche ----------
+  r = await type('\\<lbrakk>')
+  assert.strictEqual(r.line, '\\<lbrakk>\\<rbrakk>', 'a bracket symbol typed by hand closes')
+  assert.strictEqual(r.caret, '\\<lbrakk>'.length)
+  r = await type('\\<lbrakk>A; B\\<rbrakk>')
+  assert.strictEqual(r.line, '\\<lbrakk>A; B\\<rbrakk>', 'its closer goes over the one put in')
+  r = await type('\\<langle>x\\<rangle>')
+  assert.strictEqual(r.line, '\\<langle>x\\<rangle>')
+  r = await type('\\<lfloor>x\\<rfloor> \\<lceil>y\\<rceil>')
+  assert.strictEqual(r.line, '\\<lfloor>x\\<rfloor> \\<lceil>y\\<rceil>')
+  r = await type('\\<lbrakk>\\<lbrakk>x\\<rbrakk>\\<rbrakk>')
+  assert.strictEqual(r.line, '\\<lbrakk>\\<lbrakk>x\\<rbrakk>\\<rbrakk>', 'nested')
+  pass('\\<lbrakk>, \\<langle>, \\<lfloor> ... close with their closers')
+
+  // A pair the shorthands write whole is typed over and deleted as well.
+  r = await type('\\[[A\\rbrakk')
+  assert.strictEqual(r.line, '\\<lbrakk>A\\<rbrakk>', 'the closer of a \\[[ pair is typed over')
+  await type('\\[[')
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, '', 'Backspace on the \\<lbrakk> of an empty \\[[ pair takes both')
+  pass('pairs written by the shorthands are typed over and deleted whole')
+
+  r = await type('\\<^term>')
+  assert.strictEqual(r.line, `\\<^term>${OPEN}${CLOSE}`, 'a symbol with argument: cartouche gets one, without a blank')
+  assert.strictEqual(r.caret, '\\<^term>'.length + OPEN.length)
+  r = await type('\\<^term>x\\close')
+  assert.strictEqual(r.line, `\\<^term>${OPEN}x${CLOSE}`)
+  assert.strictEqual(r.caret, r.line.length)
+  r = await type('\\<^emph>')
+  assert.strictEqual(r.line, `\\<^emph>${OPEN}${CLOSE}`)
+  r = await type('x\\<^sub>')
+  assert.strictEqual(r.line, 'x\\<^sub>', 'a control symbol without an argument gets none')
+  r = await type('\\<forall>')
+  assert.strictEqual(r.line, '\\<forall>', 'nor does an ordinary symbol')
+  await type('\\<^term>')
+  await backspace()
+  assert.strictEqual(doc.lineAt(LINE).text, '\\<^term>', 'Backspace in the empty cartouche leaves the symbol')
+  pass('\\<^term> and the other symbols with argument: cartouche get a cartouche')
+
+  // ---------- backquotes, for fact quotations ----------
+  r = await type('`')
+  assert.strictEqual(r.line, '``', 'a backquote closes itself')
+  r = await type('`A`')
+  assert.strictEqual(r.line, '`A`', 'the closing one goes over')
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, '(* a  b *)'))
+  editor.selection = new vscode.Selection(LINE, 5, LINE, 5)
+  await keystroke('`')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, '(* a ` b *)', 'but not in a comment')
+  pass('` closes with `, outside comments')
+
+  // ---------- wrap in a cartouche ----------
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'foo bar baz'))
+  editor.selection = new vscode.Selection(LINE, 4, LINE, 7)
+  await vscode.commands.executeCommand('isabelle.wrapInCartouche')
+  assert.strictEqual(doc.lineAt(LINE).text, `foo ${OPEN}bar${CLOSE} baz`)
+  assert.strictEqual(doc.getText(editor.selection), 'bar', 'the text stays selected, inside')
+  await vscode.commands.executeCommand('isabelle.wrapInCartouche')
+  assert.strictEqual(doc.lineAt(LINE).text, `foo ${OPEN}${OPEN}bar${CLOSE}${CLOSE} baz`, 'again: nested')
+  editor.selection = new vscode.Selection(LINE, 0, LINE, 3)
+  editor.selections = [editor.selection, new vscode.Selection(LINE, doc.lineAt(LINE).text.length - 3, LINE, doc.lineAt(LINE).text.length)]
+  await vscode.commands.executeCommand('isabelle.wrapInCartouche')
+  assert.strictEqual(doc.lineAt(LINE).text, `${OPEN}foo${CLOSE} ${OPEN}${OPEN}bar${CLOSE}${CLOSE} ${OPEN}baz${CLOSE}`,
+    'each selection of several')
+  assert.deepStrictEqual(editor.selections.map(s => doc.getText(s)), ['foo', 'baz'])
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'x '))
+  editor.selection = new vscode.Selection(LINE, 2, LINE, 2)
+  await vscode.commands.executeCommand('isabelle.wrapInCartouche')
+  assert.strictEqual(doc.lineAt(LINE).text, `x ${OPEN}${CLOSE}`, 'nothing selected: an empty cartouche')
+  assert.strictEqual(editor.selection.active.character, 2 + OPEN.length, 'with the caret in it')
+  for (const ch of 'a\\close') { await keystroke(ch); await settle() }
+  assert.strictEqual(doc.lineAt(LINE).text, `x ${OPEN}a${CLOSE}`, 'and its closer is typed over like one that closed itself')
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'one two'))
+  const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri,
+    new vscode.Range(LINE, 0, LINE, 3), vscode.CodeActionKind.RefactorRewrite.value)
+  const wrap = actions.find(a => a.title.includes('cartouche'))
+  assert.ok(wrap, 'the light bulb offers it for a selection')
+  const none = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri,
+    new vscode.Range(LINE, 1, LINE, 1), vscode.CodeActionKind.RefactorRewrite.value)
+  assert.ok(!none.some(a => a.title.includes('cartouche')), 'and not for none')
+  await vscode.workspace.applyEdit(wrap.edit)
+  assert.strictEqual(doc.lineAt(LINE).text, `${OPEN}one${CLOSE} two`)
+  pass('Wrap Selection in Cartouche: command, several selections, empty selection, light bulb')
+
+  // ---------- typing \ over a selection wraps it (src/wrap.ts) ----------
+  /* `\` is a surrounding pair of the language, so VS Code itself puts a backslash on each side
+     of the selection and keeps the text selected; the extension then asks what to wrap in --
+     here answered through a test hook, since a test cannot press keys in a pick list -- and
+     swaps the backslashes for the symbol. */
+  const answer = a => vscode.commands.executeCommand('isabelle.wrapTestAnswer', a)
+  const surround = async (line, selections, symbol) => {
+    await editor.edit(b => b.replace(doc.lineAt(LINE).range, line))
+    await vscode.window.showTextDocument(doc, { preview: false, preserveFocus: false })
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup')
+    editor.selections = selections.map(([a, b]) => new vscode.Selection(LINE, a, LINE, b))
+    await wait(150)
+    await answer(symbol)
+    await keystroke('\\')
+    await settle()
+    await answer(undefined)
+    return { line: doc.lineAt(LINE).text, selected: editor.selections.map(s => doc.getText(s)) }
+  }
+
+  r = await surround('foo bar baz', [[4, 7]], '\\<lbrakk>')
+  assert.strictEqual(r.line, 'foo \\<lbrakk>bar\\<rbrakk> baz', 'typing \\ over a selection wraps it in what is picked')
+  assert.deepStrictEqual(r.selected, ['bar'], 'and the text stays selected')
+  r = await surround('foo bar baz', [[4, 7]], OPEN)
+  assert.strictEqual(r.line, `foo ${OPEN}bar${CLOSE} baz`)
+  r = await surround('foo bar baz', [[4, 7]], '\\<^term>')
+  assert.strictEqual(r.line, `foo \\<^term>${OPEN}bar${CLOSE} baz`, 'a symbol with a cartouche argument gets one')
+  r = await surround('foo bar baz', [[4, 7]], '\\<comment>')
+  assert.strictEqual(r.line, `foo \\<comment> ${OPEN}bar${CLOSE} baz`)
+  r = await surround(`foo ${OPEN}bar${CLOSE} baz`, [[4 + OPEN.length, 7 + OPEN.length]], '\\<lbrakk>')
+  assert.strictEqual(r.line, `foo ${OPEN}\\<lbrakk>bar\\<rbrakk>${CLOSE} baz`, 'again: nested, as the text stays selected')
+  pass('typing \\ over a selection wraps it in a cartouche, a bracket or a symbol with an argument')
+
+  const items = await vscode.commands.executeCommand('isabelle.wrapTestItems')
+  assert.strictEqual(items[0], OPEN, 'the list starts with the cartouche')
+  assert.ok(items.includes('\\<lbrakk>') && items.includes('\\<comment>') && items.includes('\\<^term>'), 'and has the rest')
+
+  r = await surround('foo bar baz', [[4, 7]], 'cancel')
+  assert.strictEqual(r.line, 'foo bar baz', 'dismissing the list takes the backslashes away again')
+  assert.deepStrictEqual(r.selected, ['bar'], 'and leaves the text selected')
+  r = await surround('a b c', [[0, 1], [4, 5]], OPEN)
+  assert.strictEqual(r.line, `${OPEN}a${CLOSE} b ${OPEN}c${CLOSE}`, 'every selection of several')
+  assert.deepStrictEqual(r.selected, ['a', 'c'])
+  pass('Esc undoes the surround; several selections are wrapped together')
+
+  // The same edit from typing `\` at two cursors is no surround: nothing is asked or changed.
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'ab cd'))
+  editor.selections = [new vscode.Selection(LINE, 2, LINE, 2), new vscode.Selection(LINE, 5, LINE, 5)]
+  await wait(150)
+  await answer(OPEN)
+  await keystroke('\\')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, 'ab\\ cd\\', 'a backslash at each cursor stays what it is')
+  await answer(undefined)
+
+  /* VS Code ends the undo step of a surround, so the wrap is a step of its own: the first undo
+     goes back to what VS Code made, `\bar\`, without asking again, and the second takes the
+     backslashes away. */
+  await surround('foo bar baz', [[4, 7]], OPEN)
+  await vscode.commands.executeCommand('undo')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, 'foo \\bar\\ baz', 'undo goes back to the surround, and does not ask again')
+  await vscode.commands.executeCommand('undo')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, 'foo bar baz', 'and once more to before it')
+
+  // The same choices from the palette command, for people who do not type a backslash.
+  await editor.edit(b => b.replace(doc.lineAt(LINE).range, 'foo bar baz'))
+  editor.selection = new vscode.Selection(LINE, 4, LINE, 7)
+  await wait(150)
+  await answer('\\<langle>')
+  await vscode.commands.executeCommand('isabelle.wrapIn')
+  await settle()
+  assert.strictEqual(doc.lineAt(LINE).text, 'foo \\<langle>bar\\<rangle> baz')
+  assert.strictEqual(doc.getText(editor.selection), 'bar')
+  pass('a backslash at several cursors is no surround; one undo; Wrap Selection in… from the palette')
+
   /* Isabelle files get suggestions on every word, so the list is open after `by simp`.
      With VS Code's default, Enter then accepts `simp` -- a no-op -- instead of breaking
      the line, and the next command lands on the same one. `smart` accepts only a

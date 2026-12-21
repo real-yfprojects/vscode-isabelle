@@ -1,7 +1,8 @@
 /* The words of theory text outside every comment, string and cartouche, by a scan of the
  * text alone -- no prover, no vscode import, so that plain node can test what is built on
- * it (suite67). The outline reads the commands among them, Sledgehammer the `sorry`s, and
- * the comment closer whether a `(*` it is about to close starts a comment at all.
+ * it (suite67). The outline reads the commands among them, Sledgehammer the `sorry`s, the
+ * comment closer whether a `(*` it is about to close starts a comment at all, the cartouche
+ * closer whether a `\<open>` is in one, and the block closer whether a `qed` closes a proof.
  */
 
 export interface Word {
@@ -30,8 +31,16 @@ export function inLiteral(text: string, offset: number): boolean {
   return scan(text, offset).literal
 }
 
+/**
+ * Whether `offset` lies inside a comment or a verbatim block. Cartouches are not read there,
+ * so a `\<open>` in a comment is text that pairs with nothing.
+ */
+export function inComment(text: string, offset: number): boolean {
+  return scan(text, offset).comment
+}
+
 /** Scan up to `end`, collecting the words into `out`; the state the scan stopped in. */
-function scan(text: string, end: number, out?: Word[]): { literal: boolean } {
+function scan(text: string, end: number, out?: Word[]): { literal: boolean; comment: boolean } {
   let comment = 0
   let cartouche = 0
   let verbatim = false
@@ -100,5 +109,5 @@ function scan(text: string, end: number, out?: Word[]): { literal: boolean } {
     atLineStart = false
     i++
   }
-  return { literal: quote !== undefined || verbatim || cartouche > 0 }
+  return { literal: quote !== undefined || verbatim || cartouche > 0, comment: comment > 0 || verbatim }
 }

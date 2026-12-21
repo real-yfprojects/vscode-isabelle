@@ -24,7 +24,7 @@ in your `.thy` files.
 
 ## Features
 
-- *Writing*: renders math glyphs from ASCII sources; symbol shorthands, Isar and inner syntax (e.g. HOL) completion;
+- *Writing*: renders math glyphs from ASCII sources; symbol shorthands, `(*`, `\<open>`, `\<lbrakk>` and `` ` `` that close themselves (also `\<comment>` and `\<^term>`, which get their cartouche), select text and type `\` to wrap it in a cartouche, bracket or `\<^term>`, optionally `qed`/`end` on Enter; Isar and inner syntax (e.g. HOL) completion;
   Isar and inner syntax highlighting†; types/defs on hover; auto-indentation†; normalise any accidental actual Unicode characters to ASCII
 - *Checking*: continuous live PIDE verification; goals and messages at the cursor in one infoview, with pinned goals (that follow your edits†); cache session management
 - *Proving*: sledgehammer (runs that go on while you edit, several at once, and a proof for every `sorry` of a lemma†), find theorems† and simplifier trace† panels, overview over checked theories and timing†

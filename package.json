@@ -79,6 +79,14 @@
         "title": "Isabelle: Normalize Symbols to ASCII"
       },
       {
+        "command": "isabelle.wrapInCartouche",
+        "title": "Isabelle: Wrap Selection in Cartouche"
+      },
+      {
+        "command": "isabelle.wrapIn",
+        "title": "Isabelle: Wrap Selection in…"
+      },
+      {
         "command": "isabelle.toggleSymbolRendering",
         "title": "Isabelle: Toggle Unicode Symbol Rendering"
       },
@@ -536,6 +544,11 @@
           "default": true,
           "markdownDescription": "Expand `\\forall` into `\\<forall>` as you type, and the short forms such as `\\all`, `\\ne`, `\\iff`, `\\_1` or `\\[[` (caret inside `\\<lbrakk>…\\<rbrakk>`). Hover a symbol to see every way to type it."
         },
+        "isabelle.autoCloseBlocks": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Write the `qed` or `end` for you: pressing Enter at the end of a line that starts with `proof`, or ends with `begin`, adds the closing command below the cursor when nothing after it closes the block. Comments, strings and cartouches are not read as commands."
+        },
         "isabelle.extendedServer": {
           "type": "boolean",
           "default": false,
@@ -811,6 +824,18 @@
       }
     ],
     "menus": {
+      "editor/context": [
+        {
+          "command": "isabelle.wrapInCartouche",
+          "when": "editorLangId == isabelle && editorHasSelection",
+          "group": "1_modification@90"
+        },
+        {
+          "command": "isabelle.wrapIn",
+          "when": "editorLangId == isabelle && editorHasSelection",
+          "group": "1_modification@91"
+        }
+      ],
       "editor/title": [
         {
           "command": "isabelle.useRootSession",
@@ -1001,7 +1026,7 @@
     "build": "tsc -p ./ && node ./scripts/server-jar.js",
     "watch": "tsc -watch -p ./",
     "dev": "node ./test/dev.js",
-    "test:unit": "node ./test/runAll.js suite25 suite27 suite28 suite29 suite32 suite38 suite41 suite42 suite44 suite46 suite48 suite49 suite60 suite63 suite66 suite67 suite70 suite72 suite76",
+    "test:unit": "node ./test/runAll.js suite25 suite27 suite28 suite29 suite32 suite38 suite41 suite42 suite44 suite46 suite48 suite49 suite60 suite63 suite66 suite67 suite70 suite72 suite76 suite78",
     "test": "node ./test/runTest.js",
     "package": "vsce package --out vscode-isabelle.vsix",
     "release": "node ./scripts/release.js"

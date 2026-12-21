@@ -15,6 +15,9 @@ import { SymbolTable } from './symbols'
 import { SymbolRenderer } from './decorations'
 import { AbbrevStore, dropDuplicateSymbols, registerAbbreviations } from './abbrev'
 import { registerCommentClosing } from './comment_close'
+import { registerCartoucheClosing } from './cartouche_close'
+import { registerBlockClosing } from './block_close'
+import { registerWrap } from './wrap'
 import { registerNormalizer } from './normalize'
 import { registerAtomicMotion } from './atomic'
 import { PideDecorations } from './pide_decorations'
@@ -595,6 +598,9 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
   registerAbbreviations(context, table, ISABELLE_SELECTOR, abbrevs,
     () => client?.state === State.Running, log)
   registerCommentClosing(context)
+  registerCartoucheClosing(context, table)
+  registerBlockClosing(context)
+  registerWrap(context, ISABELLE_SELECTOR, table)
   registerNormalizer(context, table, log)
   registerAtomicMotion(context, table)
   new SymbolsPanel(table).register(context.subscriptions)
