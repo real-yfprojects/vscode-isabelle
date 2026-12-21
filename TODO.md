@@ -2,7 +2,6 @@ Quick notes on open features and tasks; some may also be tracked elsewhere. Fini
 are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and in `docs/`.
 
 ### Release
-- [ ] highlight which proof a `qed` belongs to on hover/cursor
 - [ ] Agents add a description to tool calls as the first argument, which the Claude Code
   panel displays
 - [ ] Profiling tools (currently only AI has access to this data) (also show which commands are still running)

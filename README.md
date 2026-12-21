@@ -28,7 +28,7 @@ in your `.thy` files.
   Isar and inner syntax highlighting†; types/defs on hover; auto-indentation†; normalise any accidental actual Unicode characters to ASCII
 - *Checking*: continuous live PIDE verification; goals and messages at the cursor in one infoview, with pinned goals (that follow your edits†); cache session management
 - *Proving*: sledgehammer (runs that go on while you edit, several at once, and a proof for every `sorry` of a lemma†), find theorems† and simplifier trace† panels, overview over checked theories and timing†
-- *Navigating*: outline, breadcrumbs, indexed code symbols, code folding, go to definition, semantic find references†, Graph View† for theory, class, locale and code dependencies
+- *Navigating*: outline, breadcrumbs, indexed code symbols, code folding, go to definition, a `proof` and its `qed` highlighted together (the hover tells the line of the other), semantic find references†, Graph View† for theory, class, locale and code dependencies
 - *LLMs*†: mcp server for claude code and copilot to check theories, read goals, try proofs and proof outlines, step through a proof, look up definitions and relevant facts, find slow proofs and run Sledgehammer with the prover of your window
 - *Misc*: preview, documentation panel, cygwin terminal
 

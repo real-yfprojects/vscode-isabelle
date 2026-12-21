@@ -17,6 +17,7 @@ import { AbbrevStore, dropDuplicateSymbols, registerAbbreviations } from './abbr
 import { registerCommentClosing } from './comment_close'
 import { registerCartoucheClosing } from './cartouche_close'
 import { registerBlockClosing } from './block_close'
+import { proofPairHighlights, registerProofPairs } from './proof_highlight'
 import { registerWrap } from './wrap'
 import { registerNormalizer } from './normalize'
 import { registerAtomicMotion } from './atomic'
@@ -316,6 +317,10 @@ async function startClient(): Promise<void> {
         dropDuplicateSymbols(document, await next(document, position, context, token)),
       provideCodeActions: async (document, range, context, token, next) =>
         retitleSendbacks(await next(document, range, context, token)),
+      /* The server highlights the occurrences of a name and answers `proof` and `qed` with an
+         empty list, which VS Code takes as the answer; the pair is ours (src/proof_highlight.ts). */
+      provideDocumentHighlights: (document, position, token, next) =>
+        proofPairHighlights(document, position) ?? next(document, position, token),
     },
   }
 
@@ -606,6 +611,8 @@ function activateWithHome(context: vscode.ExtensionContext, home: string, start:
   new SymbolsPanel(table).register(context.subscriptions)
   // Outline, breadcrumbs and folding: plain LSP features the server does not provide.
   registerOutline(context, ISABELLE_SELECTOR)
+  // The proof a qed closes, highlighted at the caret; the server knows only names.
+  registerProofPairs(context, ISABELLE_SELECTOR)
   // Ghost text for proof outlines; asks the server only once it runs.
   registerSkeletons(context.subscriptions, ISABELLE_SELECTOR, () => client)
 
