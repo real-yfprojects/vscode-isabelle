@@ -181,7 +181,13 @@ const AgentProfile = byName<object, { error?: string; outdated?: boolean; comman
 
 const POLL_MS = 300
 const MAX_TEXT = 30000
-const START_WAIT_MS = 90000
+/** How long a call waits at most, unless it is told otherwise: for the server to start, for a
+    check, a profile, or for the prover to reach a line. Two minutes held an agent up for
+    longer than it can use; it asks again with what it learned from the answer, which tells
+    where the prover is. A command that is stuck is named sooner (STALL_MS and STUCK_MS: about
+    40 s), so the default leaves room for that verdict. */
+const WAIT_MAX_S = 45
+const START_WAIT_MS = WAIT_MAX_S * 1000
 /** How long a theory may stand still, a command failed and none running, before a check
     gives up waiting for it. */
 const STALL_MS = 6000
@@ -473,13 +479,15 @@ export class AgentTools {
 
   private async check(args: Record<string, unknown>, token?: vscode.CancellationToken,
       progress?: Progress): Promise<string> {
+    /* The wait counts from the call, the start of the server in it: a check never takes
+       longer than its timeout for that, plus what it needs to answer. */
+    const start = Date.now()
     const client = await this.client(token, progress)
     const uri = this.resolve(args)
     /* `wait: false` asks how far the prover is, and answers at once: the agent goes on with
        something else and asks again, or has the client move the call to the background. */
     const wait = args.wait !== false
-    const timeout = wait ? (num(args, 'timeout_s') ?? 120) * 1000 : 0
-    const start = Date.now()
+    const timeout = wait ? (num(args, 'timeout_s') ?? WAIT_MAX_S) * 1000 : 0
     let status = await this.status(client, uri)
     let stalled = false
     /* Since when the same commands run and the percentage stands still, once that has gone
@@ -669,6 +677,7 @@ export class AgentTools {
 
   private async state(args: Record<string, unknown>, token?: vscode.CancellationToken,
       progress?: Progress, job?: Job<ToolJob>): Promise<string> {
+    const begin = Date.now()
     const client = await this.client(token, progress)
     const uri = this.resolve(args)
     const position = this.position(uri, args)
@@ -676,7 +685,7 @@ export class AgentTools {
     await this.load(client, uri, token)
     /* A command the prover has not reached is waited for; one that runs only for a while,
        since it may never end: then what it has is the answer. */
-    const deadline = Date.now() + 120000
+    const deadline = begin + WAIT_MAX_S * 1000
     let runningSince: number | undefined
     let reply: StateReply
     for (;;) {
@@ -1032,12 +1041,12 @@ export class AgentTools {
 
   private async profile(args: Record<string, unknown>, token?: vscode.CancellationToken,
       progress?: Progress, job?: Job<ToolJob>): Promise<string> {
+    const start = Date.now()
     const client = await this.client(token, progress)
     needsVersion(client, 2)
     const uri = this.resolve(args)
     this.describe(job, `profiling ${path.basename(uri.fsPath)}`, uri)
-    const timeout = (num(args, 'timeout_s') ?? 120) * 1000
-    const start = Date.now()
+    const timeout = (num(args, 'timeout_s') ?? WAIT_MAX_S) * 1000
     let status = await this.status(client, uri)
     const tell = this.checkProgress(client, uri, progress)
     while (status.status === 'pending' && Date.now() - start < timeout &&

@@ -56,12 +56,12 @@ to that notation.
 
 ### Long checks
 
-`isabelle_check` waits until the theory is checked, or until `timeout_s` passes (120 s by
+`isabelle_check` waits until the theory is checked, or until `timeout_s` passes (45 s by
 default). It then answers, with the messages so far if the prover isn't done, and with where
 the prover is:
 
 ```
-Slow.thy: still being checked (14%) when the timeout passed in 120.1 s: 0 errors, 0 warnings, 0 sorry.
+Slow.thy: still being checked (14%) when the timeout passed in 45.1 s: 0 errors, 0 warnings, 0 sorry.
 Messages so far are below; call isabelle_check again to wait longer.
 Running now:
   line 57: by (simp add: loopy_def)

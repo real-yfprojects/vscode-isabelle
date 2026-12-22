@@ -64,7 +64,7 @@ export const TOOL_DEFS: ToolDef[] = [
       type: 'object',
       properties: {
         path: thyPath,
-        timeout_s: { type: 'integer', minimum: 1, description: 'How long to wait at most. Default 120.' },
+        timeout_s: { type: 'integer', minimum: 1, description: 'How long to wait at most. Default 45.' },
         wait: {
           type: 'boolean',
           description: 'Default true. false: do not wait for the prover; answer at once with ' +
@@ -228,7 +228,7 @@ export const TOOL_DEFS: ToolDef[] = [
         to_line: { type: 'integer', minimum: 1, description: 'Last line to count (1-based).' },
         limit: { type: 'integer', minimum: 1, description: 'Rows. Default 10.' },
         min_s: { type: 'number', minimum: 0, description: 'Leave out rows below this. Default 0.1.' },
-        timeout_s: { type: 'integer', minimum: 1, description: 'How long to wait for the check. Default 120.' },
+        timeout_s: { type: 'integer', minimum: 1, description: 'How long to wait for the check. Default 45.' },
         wait_s: waitS,
       },
       required: ['path'],
