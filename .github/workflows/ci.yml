@@ -57,8 +57,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
@@ -105,8 +105,8 @@ jobs:
         # Git Bash on Windows, so find/curl/cygpath work the same way everywhere.
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
@@ -115,7 +115,7 @@ jobs:
       # Without the jar, the suites for the experimental panels would skip themselves. All
       # releases' jars, as the package has them; the extension picks the one for the
       # distribution it finds.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: server-jar-*
           merge-multiple: true
@@ -130,9 +130,13 @@ jobs:
       # Restored everywhere, saved on main only. A run reads the caches of its own ref and
       # of main, so with the plain actions/cache every branch and release tag saved its own
       # copy, and the least recently used entries -- main's among them -- were evicted.
+      #
+      # And by one shard of each bundle: they all miss together, all try to save under the
+      # same key, and the ones that lose the reservation end in a "Cache save failed"
+      # warning on every run that has something to save.
       - name: Restore the Isabelle download
         id: isabelle-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/isabelle-download
           key: isabelle-download-${{ matrix.os }}-${{ matrix.bundle }}
@@ -158,8 +162,8 @@ jobs:
           mv ~/isabelle-download/part ~/isabelle-download/${{ matrix.bundle }}
 
       - name: Save the Isabelle download
-        if: steps.isabelle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        if: steps.isabelle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.shard == 1
+        uses: actions/cache/save@v6
         with:
           path: ~/isabelle-download
           key: isabelle-download-${{ matrix.os }}-${{ matrix.bundle }}
@@ -302,9 +306,12 @@ jobs:
       # on 4 of 12 runners at once. With an editor already there, the library uses it when
       # the question goes unanswered. The newest entry is restored; main saves one whenever
       # the editor it ends up with is another version, so there is one per release of it.
+      # The key names the platform and the version, not the Isabelle release or the shard,
+      # so every job of a platform wants the same entry; one of them, the first shard of
+      # Isabelle2026, saves it, and the rest would only lose the reservation.
       - name: Restore the test editor
         id: editor-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: .vscode-test
           key: vscode-test-${{ runner.os }}-restore
@@ -326,8 +333,10 @@ jobs:
           echo "key=vscode-test-${{ runner.os }}-$version" >> "$GITHUB_OUTPUT"
 
       - name: Save the test editor
-        if: github.ref == 'refs/heads/main' && steps.editor-cache.outputs.cache-matched-key != steps.editor.outputs.key
-        uses: actions/cache/save@v4
+        if: >-
+          github.ref == 'refs/heads/main' && matrix.release == 'Isabelle2026' && matrix.shard == 1
+          && steps.editor-cache.outputs.cache-matched-key != steps.editor.outputs.key
+        uses: actions/cache/save@v6
         with:
           path: .vscode-test
           key: ${{ steps.editor.outputs.key }}
@@ -383,13 +392,13 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The integration job's Linux download, under the same key, and saved on main only
       # for the same reason.
       - name: Restore the Isabelle download
         id: isabelle-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ~/isabelle-download
           key: isabelle-download-ubuntu-latest-${{ matrix.release }}_linux.tar.gz
@@ -414,7 +423,7 @@ jobs:
 
       - name: Save the Isabelle download
         if: steps.isabelle-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ~/isabelle-download
           key: isabelle-download-ubuntu-latest-${{ matrix.release }}_linux.tar.gz
@@ -429,7 +438,7 @@ jobs:
           scripts/build-server-jar.sh "$HOME/$release"
           ls -la server/*.jar
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: server-jar-${{ matrix.release }}
           path: server/${{ matrix.release }}.jar
@@ -442,14 +451,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
       - run: npm ci
       - run: npm run compile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: server-jar-*
           merge-multiple: true
@@ -474,7 +483,7 @@ jobs:
       # Packaging is itself a test: vsce fails on a missing contribution path, so a
       # grammar or language-configuration dropped from .vscodeignore is caught here
       # rather than by someone installing the result.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vsix
           path: vscode-isabelle.vsix

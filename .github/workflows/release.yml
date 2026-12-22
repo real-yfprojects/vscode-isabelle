@@ -41,7 +41,7 @@ jobs:
   version:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the tag matches package.json
         run: |
           v=$(node -p 'require("./package.json").version')
@@ -65,12 +65,12 @@ jobs:
     # If the policy on marketplace.visualstudio.com pins an environment, name it here:
     # environment: <name>
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       # Built and checked by ci.yml's package job, in this same run.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
       - name: Install the pinned vsce
@@ -89,9 +89,9 @@ jobs:
     permissions:
       contents: write   # the GitHub release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Built and checked by ci.yml's package job, in this same run.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
       - name: Create the GitHub release
@@ -110,12 +110,12 @@ jobs:
     # If the trusted publisher on open-vsx.org pins an environment, name it here:
     # environment: <name>
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       # Built and checked by ci.yml's package job, in this same run.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
       - name: Install the pinned ovsx

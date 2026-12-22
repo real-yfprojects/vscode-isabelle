@@ -7,8 +7,13 @@ are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and
 - [ ] Profiling tools (currently only AI has access to this data) (also show which commands are still running)
 - [ ] check that warnings are displayed in the Problems panel correctly (e.g. the `sat_set`
   warning isn't shown)
-- [ ] fix Ci warnings
-- [ ] `ML_Heap.share_common_data ()` button to recover RAM and other RAM management
+- [ ] CI warning left: `vsce package` says the extension "consists of 300 files, out of which
+  235 are JavaScript" and should be bundled. It has no switch to silence it (the check is
+  `jsFiles.length > 100`); 79 of the files are ours, the rest `vscode-languageclient` and its
+  dependencies. Bundling means an esbuild step and a different `main` for the package than
+  the suites run, so the shipped file would not be the tested one -- decide that first
+- [ ] other RAM management, beyond the *Free memory* action (`ML_Heap.share_common_data`):
+  the Monitor's other button is `ML_Heap.full_gc`; the heap size is not shown anywhere
 - [ ] isabelle_try tool should run in the background sooner/always
 
 ### High
