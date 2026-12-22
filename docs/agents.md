@@ -213,7 +213,8 @@ of a handle:
 
 ### Profiling
 
-`isabelle_profile` waits until a theory is checked, as `isabelle_check` does, and lists the
+`isabelle_profile` waits until a theory is checked, as `isabelle_check` does (`timeout_s`, 120 s
+by default: it goes on as a [job](#long-calls) after 20 s, so the wait holds nobody up), and lists the
 lemmas that took longest, each with its slowest command; `by: "command"` lists commands
 instead. It counts the commands of proofs, which an agent can make faster; `kinds: "all"`
 adds imports, definitions, packages and the like. Times are per command, so proofs that
