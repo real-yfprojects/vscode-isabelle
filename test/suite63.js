@@ -13,11 +13,12 @@ const os = require('os')
 const path = require('path')
 
 const out = path.join(__dirname, '..', 'out', 'agent')
-const { answer, McpHttpServer, PROTOCOL_VERSIONS } = require(path.join(out, 'mcp_http.js'))
+const { answer, Cancellation, McpHttpServer, PROTOCOL_VERSIONS } = require(path.join(out, 'mcp_http.js'))
 const { findLock, sseEvents } = require(path.join(out, 'mcp_stdio.js'))
 const { TOOL_DEFS, NO_WINDOW } = require(path.join(out, 'tool_defs.js'))
 const { goalStatement, unicodeLines, proofsOf } = require(path.join(out, 'text.js'))
 const { formatProfile } = require(path.join(out, 'profile.js'))
+const { Jobs, startJob, waitFor } = require(path.join(out, 'jobs.js'))
 
 let passed = 0
 const pass = m => { passed++; console.log('PASS: ' + m) }
@@ -133,14 +134,14 @@ async function run() {
       'isabelle_profile', 'isabelle_find_theorems'])
   for (const t of list.result.tools) {
     assert.strictEqual(t.inputSchema.type, 'object')
-    for (const r of t.inputSchema.required) assert.ok(t.inputSchema.properties[r], `${t.name}.${r}`)
+    for (const r of t.inputSchema.required ?? []) assert.ok(t.inputSchema.properties[r], `${t.name}.${r}`)
   }
   pass('tools/list lists the seven tools, each with a schema covering its required arguments')
 
   /* Required unless a handle (`from`) names the theory instead. */
   for (const t of list.result.tools) {
     assert.ok(t.inputSchema.properties.path && !t.inputSchema.properties.file, t.name)
-    assert.ok(t.inputSchema.required.includes('path') || t.inputSchema.properties.from, t.name)
+    assert.ok((t.inputSchema.required ?? []).includes('path') || t.inputSchema.properties.from, t.name)
   }
   pass('the theory is a `path`, which Claude Code\'s panel shows with a running call')
 
@@ -150,6 +151,14 @@ async function run() {
   assert.match(check.description, /wait: false/)
   assert.match(init.result.instructions, /wait: false/, 'the agent is told when it connects')
   pass('isabelle_check offers wait, which an agent is told about')
+
+  const tryTool = list.result.tools.find(t => t.name === 'isabelle_try')
+  assert.strictEqual(tryTool.inputSchema.properties.wait_s.type, 'number')
+  assert.strictEqual(tryTool.inputSchema.properties.job.type, 'string')
+  assert.ok(!(tryTool.inputSchema.required ?? []).length, 'a call with `job` has no candidates')
+  assert.match(tryTool.description, /job/)
+  assert.match(init.result.instructions, /job/, 'the agent is told when it connects')
+  pass('isabelle_try offers wait_s and job, and needs no candidates to collect a job')
 
   assert.strictEqual(await answer({ jsonrpc: '2.0', method: 'notifications/initialized' }, {}, '1'), undefined)
   const unknown = await answer({ jsonrpc: '2.0', id: 4, method: 'resources/list' }, {}, '1')
@@ -401,6 +410,62 @@ async function run() {
   assert.ok(!fs.existsSync(path.join(lockDir, `${process.pid}.json`)), 'the lock goes with the endpoint')
   fs.rmSync(home, { recursive: true, force: true })
   pass('closing the endpoint removes its lock')
+
+  // --- jobs: a call that goes on after its answer ---
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const quick = startJob({ n: 1 }, async () => ({ text: 'done' }))
+  assert.deepStrictEqual(await waitFor(quick, 1000), { text: 'done' })
+  assert.deepStrictEqual(quick.result, { text: 'done' })
+  assert.deepStrictEqual(await waitFor(quick, 0), { text: 'done' }, 'a finished job answers at once')
+  const failing = startJob({}, async () => { throw new Error('boom') })
+  assert.deepStrictEqual(await waitFor(failing, 1000), { text: 'boom', isError: true })
+  pass('a job answers with its work\'s text, or with its error as an answer')
+
+  let release
+  const slow = startJob({}, (token, progress, self) => new Promise(resolve => {
+    self.label = 'slow work'
+    progress('one')
+    release = () => { progress('two'); resolve({ text: 'late' }) }
+  }))
+  const heard = []
+  slow.progress = (m) => heard.push(m)
+  assert.strictEqual(await waitFor(slow, 30), undefined, 'a job that takes longer is left running')
+  assert.deepStrictEqual(heard, ['one'])
+  assert.strictEqual(slow.label, 'slow work')
+  slow.progress = undefined
+  release()
+  assert.deepStrictEqual(await waitFor(slow, 1000), { text: 'late' }, 'and answers when it ends')
+  assert.deepStrictEqual(heard, ['one'], 'a progress after the call went is not passed on')
+  pass('a job that outlasts its wait keeps running; its progress goes to the call that waits for it')
+
+  let seen
+  const stoppable = startJob({}, token => new Promise(() => { seen = token }))
+  const waiting = new Cancellation()
+  const waited = waitFor(stoppable, 5000, waiting.token)
+  waiting.cancel()
+  assert.strictEqual(await waited, undefined, 'a cancelled call stops waiting')
+  assert.ok(!seen.isCancellationRequested, 'but the job it started goes on, for its caller to decide')
+  stoppable.cancel()
+  assert.ok(seen.isCancellationRequested, 'the work is cancelled through its token')
+  assert.deepStrictEqual(await waitFor(stoppable, 1000), { text: 'Cancelled.', isError: true },
+    'and answers at once, though the work never ends')
+  pass('cancelling a job tells its work and answers at once; a call that stops waiting leaves it be')
+
+  const registry = new Jobs(3)
+  const never = () => startJob({}, () => new Promise(() => {}))
+  const handed = [never(), never(), never()]
+  assert.deepStrictEqual(handed.map(j => registry.add(j)), ['j1', 'j2', 'j3'])
+  assert.strictEqual(registry.get(' J2 ').id, 'j2', 'an id as an agent writes it')
+  handed[1].cancel()
+  await waitFor(handed[1], 1000)
+  registry.add(never())
+  assert.strictEqual(registry.get('j2'), undefined, 'a job that has ended goes before one that runs')
+  assert.ok(registry.get('j1') && registry.get('j3') && registry.get('j4'))
+  registry.add(never())
+  assert.strictEqual(registry.get('j1'), undefined, 'else the oldest')
+  assert.ok(registry.get('j3') && registry.get('j4') && registry.get('j5'))
+  assert.strictEqual(registry.get('j99'), undefined)
+  pass('the jobs handed over are kept by id, the newest few, those that ended going first')
 
   // --- text ---
   assert.strictEqual(goalStatement(''), '')

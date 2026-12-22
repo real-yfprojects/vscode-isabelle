@@ -101,7 +101,11 @@ export const TOOL_DEFS: ToolDef[] = [
       'the file. Goals left there come back also stated on their own, to give ' +
       'isabelle_sledgehammer as `goal`. ' +
       'Use it before writing a proof into the file, and to look up facts instead of ' +
-      'guessing their names.',
+      'guessing their names. ' +
+      'A try that takes longer than `wait_s` (20 s) goes on in the background and answers ' +
+      'with a job id, usually because the prover has not reached the line yet or because ' +
+      'candidates have long timeouts: do other work, then call isabelle_try again with ' +
+      '`job` to collect it. `wait_s: 0` starts a long try in the background at once.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -115,7 +119,19 @@ export const TOOL_DEFS: ToolDef[] = [
         },
         candidates: {
           type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12,
-          description: 'Isar texts to try, each on its own.',
+          description: 'Isar texts to try, each on its own. Not needed with `job`.',
+        },
+        wait_s: {
+          type: 'number', minimum: 0,
+          description: 'How long to wait for the answer before the try goes on in the ' +
+            'background as a job. Default 20. 0: start it and answer at once; with `job`, ' +
+            'only look whether it is done.',
+        },
+        job: {
+          type: 'string',
+          description: 'The id of a try that went on in the background, like "j3": waits ' +
+            'for its answer (up to wait_s) and returns it, or says that it still runs. ' +
+            'Takes no other arguments.',
         },
         timeout_s: { type: 'number', minimum: 0.1, description: 'Per candidate. Default 10.' },
         simp_stats: {
@@ -138,7 +154,7 @@ export const TOOL_DEFS: ToolDef[] = [
         },
         watch_limit: { type: 'integer', minimum: 1, description: 'Steps recorded. Default 20.' },
       },
-      required: ['candidates'],
+      /* No `required`: a call with `job` needs nothing else. */
     },
   },
   {
@@ -254,7 +270,8 @@ export const SERVER_INSTRUCTIONS =
   'isabelle_find_theorems instead of guessing names. isabelle_profile finds slow proofs. A ' +
   'simplifier loop shows as a timeout with its rule cycle: drop that rule with `simp del:`. ' +
   'A long check need not hold you up: isabelle_check with `wait: false` returns the ' +
-  'progress at once, and the other tools work while the prover goes on.'
+  'progress at once, and the other tools work while the prover goes on. A try that takes ' +
+  'longer than 20 s goes on in the background as a job: collect it with isabelle_try `job`.'
 
 /** The answer of a tool when no VS Code window serves this folder. */
 export const NO_WINDOW =

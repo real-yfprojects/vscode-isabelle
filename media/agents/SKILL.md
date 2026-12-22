@@ -35,7 +35,10 @@ you copy from their output can go into the file as it is.
    `by (induct xs) auto`, `apply (cases x)`, a whole `proof ... qed` block. Nothing is
    written to the file. Only write a proof that came back `proved`; of several, the
    fastest. A proof marked slow, or a slow step named in a longer candidate, is worth
-   replacing before it goes into the file.
+   replacing before it goes into the file. A try that takes longer than 20 s (the prover
+   has not reached the line yet, or candidates have long timeouts) goes on in the
+   background and answers with a job id and where the prover is: do other work, then
+   call `isabelle_try` with `job` to collect it. `wait_s: 0` starts a try that way at once.
 4. If nothing works, `isabelle_sledgehammer` on the same line; it returns one-line proofs
    that it has checked. If it says the goal is *falsified*, the step is false as stated:
    fix the statement instead of hammering it again. Calls on different goals may run at

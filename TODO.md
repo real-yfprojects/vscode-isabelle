@@ -14,7 +14,6 @@ are removed -- their write-ups live in git history (`git log -p -- TODO.md`) and
   the suites run, so the shipped file would not be the tested one -- decide that first
 - [ ] other RAM management, beyond the *Free memory* action (`ML_Heap.share_common_data`):
   the Monitor's other button is `ML_Heap.full_gc`; the heap size is not shown anywhere
-- [ ] isabelle_try tool should run in the background sooner/always
 
 ### High
 - [ ] Hanging PIDE: not pinned down why line 648 hadn't started at 18:10. Unconfirmed

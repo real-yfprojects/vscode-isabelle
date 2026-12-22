@@ -476,6 +476,47 @@ async function run() {
   assert.match(stale.text, /PROVED/, 'a stale handle still answers')
   pass('a handle whose theory changed above its chain says so')
 
+  // --- try: one that takes longer than its wait goes on in the background, as a job ---
+  /* The lemma on line 7 comes after an ML command that runs for minutes, so a try on it waits
+     for the prover: the case that held an agent up. Editing the ML command ends its run. */
+  const jobFile = path.join(ws, 'Agent_Job.thy')
+  fs.writeFileSync(jobFile, slowTheory('Agent_Job', 300), 'utf8')
+  const handedOver = await call('isabelle_try', { path: 'Agent_Job.thy', line: 7,
+    candidates: ['apply (induct xs)'], wait_s: 3 })
+  assert.ok(!handedOver.isError, 'a try that goes on in the background is no error')
+  const jobId = /goes on in the background as job (j\d+) \(trying apply \(induct xs\) at line 7; \d+ s so far\)/
+    .exec(handedOver.text)?.[1]
+  assert.ok(jobId, 'the answer names the job')
+  assert.match(handedOver.text, /Agent_Job\.thy is still being checked \(\d+%\)/, 'and where the prover is')
+  assert.match(handedOver.text, /Running now:\n\s+line 5: ML \\<open>/)
+  assert.match(handedOver.text, new RegExp(`isabelle_try with job: "${jobId}"`), 'and how to collect it')
+  const looked = await call('isabelle_try', { job: jobId, wait_s: 0 })
+  assert.ok(!looked.isError)
+  assert.match(looked.text, new RegExp(`^Job ${jobId} is still running`))
+  const noJob = await call('isabelle_try', { job: 'j9999' })
+  assert.ok(noJob.isError)
+  assert.match(noJob.text, /There is no job j9999/)
+  const jobDoc = await vscode.workspace.openTextDocument(vscode.Uri.file(jobFile))
+  const endIt = new vscode.WorkspaceEdit()
+  endIt.replace(jobDoc.uri, jobDoc.lineAt(4).range, `ML \\<open>${SLEEP(1)}\\<close>`)
+  assert.ok(await vscode.workspace.applyEdit(endIt))
+  const collected = await call('isabelle_try', { job: jobId, wait_s: 120 })
+  assert.ok(!collected.isError, collected.text)
+  assert.match(collected.text, /GOALS_LEFT \(\d+ ms\): apply \(induct xs\)[\s\S]*2 subgoals/)
+  const fromJob = await call('isabelle_try', { from: handleOf(collected, 'apply (induct xs)'),
+    candidates: ['apply simp'] })
+  assert.match(fromJob.text, /GOALS_LEFT/, 'the handles of a job are kept, whoever waited for it')
+  const twice = await call('isabelle_try', { job: jobId, wait_s: 0 })
+  assert.strictEqual(twice.text, collected.text, 'a job that has ended answers again as it did')
+  // An agent that wants no waiting starts the try as a job at once.
+  const atOnce = await call('isabelle_try', { path: 'Agent_Job.thy', line: 7,
+    candidates: ['by simp'], wait_s: 0 })
+  assert.match(atOnce.text, /goes on in the background as job j\d+/)
+  const startedId = /as job (j\d+)/.exec(atOnce.text)[1]
+  assert.notStrictEqual(startedId, jobId, 'each job has an id of its own')
+  assert.match((await call('isabelle_try', { job: startedId, wait_s: 120 })).text, /PROVED \(\d+ ms\): by simp/)
+  pass('a try that outlasts its wait goes on as a job that is collected by its id, with its handles')
+
   // --- context: definitions, facts, relevant facts ---
   const ofRr = await call('isabelle_context', { path: file, line: at('lemma rr') })
   assert.match(ofRr.text, /goal:[\s\S]*rev \(rev xs\) = xs/)
