@@ -211,9 +211,13 @@ async function main() {
     // VS Code's own "Error: Error mutex already exists" opens every log and says nothing; so
     // does test-electron's version lookup timing out ("Error retrieving VS Code versions ...
     // TimeoutError: ... request timeout"), which then uses the editor it already has -- taken
-    // for the failure, it hid suite68's on a Windows run.
+    // for the failure, it hid suite68's on a Windows run. And VS Code's agent host, from 1.150
+    // on, logs "Error: Could not list installed MCP servers. (refused: policy-context-unavailable)"
+    // whenever it starts without a signed-in account, which is every CI editor: taken for the
+    // failure, it hid suite77's on a Windows run and again on a macOS one, the report showing
+    // that stack and none of the suite's own error after it.
     const first = lines.findIndex(l => /FAIL|AssertionError|Error:|expected|actual|timed out/.test(l) &&
-      !/mutex already exists|Error retrieving VS Code versions|TimeoutError: @vscode\/test-electron/.test(l))
+      !/mutex already exists|Error retrieving VS Code versions|TimeoutError: @vscode\/test-electron|Could not list installed MCP servers/.test(l))
     // And the suite's own PASS and progress lines before it: what it printed just before the
     // assertion (a status, a message) is often the whole diagnosis, and a CI log has no more.
     const own = lines.slice(0, first >= 0 ? first : 0).filter(l => /^\s*(PASS|\.\.\.|[a-z][\w ]*: )/.test(l))
