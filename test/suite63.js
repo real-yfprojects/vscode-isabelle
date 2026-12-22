@@ -131,15 +131,15 @@ async function run() {
   const list = await answer({ jsonrpc: '2.0', id: 3, method: 'tools/list' }, {}, '1.0')
   assert.deepStrictEqual(list.result.tools.map(t => t.name),
     ['isabelle_check', 'isabelle_state', 'isabelle_try', 'isabelle_sledgehammer', 'isabelle_context',
-      'isabelle_profile', 'isabelle_find_theorems'])
+      'isabelle_profile', 'isabelle_find_theorems', 'isabelle_job'])
   for (const t of list.result.tools) {
     assert.strictEqual(t.inputSchema.type, 'object')
     for (const r of t.inputSchema.required ?? []) assert.ok(t.inputSchema.properties[r], `${t.name}.${r}`)
   }
-  pass('tools/list lists the seven tools, each with a schema covering its required arguments')
+  pass('tools/list lists the eight tools, each with a schema covering its required arguments')
 
-  /* Required unless a handle (`from`) names the theory instead. */
-  for (const t of list.result.tools) {
+  /* Required unless a handle (`from`) names the theory instead; a job names no theory. */
+  for (const t of list.result.tools.filter(t => t.name !== 'isabelle_job')) {
     assert.ok(t.inputSchema.properties.path && !t.inputSchema.properties.file, t.name)
     assert.ok((t.inputSchema.required ?? []).includes('path') || t.inputSchema.properties.from, t.name)
   }
@@ -152,13 +152,25 @@ async function run() {
   assert.match(init.result.instructions, /wait: false/, 'the agent is told when it connects')
   pass('isabelle_check offers wait, which an agent is told about')
 
-  const tryTool = list.result.tools.find(t => t.name === 'isabelle_try')
-  assert.strictEqual(tryTool.inputSchema.properties.wait_s.type, 'number')
-  assert.strictEqual(tryTool.inputSchema.properties.job.type, 'string')
-  assert.ok(!(tryTool.inputSchema.required ?? []).length, 'a call with `job` has no candidates')
-  assert.match(tryTool.description, /job/)
-  assert.match(init.result.instructions, /job/, 'the agent is told when it connects')
-  pass('isabelle_try offers wait_s and job, and needs no candidates to collect a job')
+  /* The calls that can take long stop waiting after wait_s, and a job is collected with its own
+     tool, so that none of them gives up the arguments it requires. */
+  const longTools = ['isabelle_state', 'isabelle_try', 'isabelle_sledgehammer', 'isabelle_context',
+    'isabelle_profile', 'isabelle_find_theorems']
+  for (const name of longTools) {
+    const t = list.result.tools.find(t => t.name === name)
+    assert.strictEqual(t.inputSchema.properties.wait_s.type, 'number', name)
+    assert.ok(!(t.inputSchema.required ?? []).includes('wait_s') && !t.inputSchema.properties.job, name)
+  }
+  assert.ok(!check.inputSchema.properties.wait_s, 'a check has wait and timeout_s of its own')
+  assert.deepStrictEqual(list.result.tools.find(t => t.name === 'isabelle_try').inputSchema.required, ['candidates'])
+  const jobTool = list.result.tools.find(t => t.name === 'isabelle_job')
+  assert.deepStrictEqual(jobTool.inputSchema.required, ['job'])
+  assert.strictEqual(jobTool.inputSchema.properties.wait_s.type, 'number')
+  assert.match(init.result.instructions, /isabelle_job/, 'the agent is told when it connects')
+  for (const name of longTools) {
+    assert.match(jobTool.description, new RegExp(name), `the job tool names ${name}`)
+  }
+  pass('the long tools offer wait_s; isabelle_job collects what went on in the background')
 
   assert.strictEqual(await answer({ jsonrpc: '2.0', method: 'notifications/initialized' }, {}, '1'), undefined)
   const unknown = await answer({ jsonrpc: '2.0', id: 4, method: 'resources/list' }, {}, '1')

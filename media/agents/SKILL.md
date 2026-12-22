@@ -35,10 +35,7 @@ you copy from their output can go into the file as it is.
    `by (induct xs) auto`, `apply (cases x)`, a whole `proof ... qed` block. Nothing is
    written to the file. Only write a proof that came back `proved`; of several, the
    fastest. A proof marked slow, or a slow step named in a longer candidate, is worth
-   replacing before it goes into the file. A try that takes longer than 20 s (the prover
-   has not reached the line yet, or candidates have long timeouts) goes on in the
-   background and answers with a job id and where the prover is: do other work, then
-   call `isabelle_try` with `job` to collect it. `wait_s: 0` starts a try that way at once.
+   replacing before it goes into the file.
 4. If nothing works, `isabelle_sledgehammer` on the same line; it returns one-line proofs
    that it has checked. If it says the goal is *falsified*, the step is false as stated:
    fix the statement instead of hammering it again. Calls on different goals may run at
@@ -54,6 +51,15 @@ you copy from their output can go into the file as it is.
    sees the proof's fixed variables and assumptions.
 6. Run `isabelle_check` again after writing. It lists every `sorry` left with the goals
    it skips. Do not leave `sorry` or `oops` behind unless asked to.
+
+## Long calls
+
+`isabelle_state`, `isabelle_try`, `isabelle_sledgehammer`, `isabelle_context`,
+`isabelle_profile` and `isabelle_find_theorems` wait 20 s for their answer (`wait_s`). A
+call that is not done then goes on in the background and answers with a job id, like `j3`,
+and where the prover is: usually it has not reached the line yet, which on a big theory
+takes minutes. Do other work, then call `isabelle_job` with the id to collect the answer.
+`wait_s: 0` starts a call as a job at once. `isabelle_check` has `wait: false` for this.
 
 ## Going on from a state
 

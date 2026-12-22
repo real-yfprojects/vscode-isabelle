@@ -45,11 +45,12 @@ to that notation.
 |---|---|
 | `isabelle_check` | Checks a theory and returns its errors and warnings. Each error comes with the goal the failing command worked on. Also reports the counts of `sorry` and `oops`, and lines with literal Unicode. The theory doesn't have to be open in an editor. It waits for the prover; with `wait: false` it answers at once with how far the prover is ([long checks](#long-checks)). |
 | `isabelle_state` | The goals at a line, the goals of the enclosing proof levels, and the messages there, as the infoview shows them. |
-| `isabelle_try` | Tries up to 12 proof candidates at once on the goal at a line, or [from a handle](#going-on-from-a-state), without editing the file. Candidates can be `by ...`, `apply ...`, a `proof ... qed` block, [an outline with `sorry`](#outlines), or `thm`, `term`, `value`, `find_theorems`, `quickcheck` and `nitpick`. Each candidate reports `proved`, `proved_with_sorry`, `goals_left`, `no_subgoals`, `error`, `timeout` or `output`, with its time. A try that takes longer than `wait_s` (20 s) goes on as a [job](#long-tries). |
+| `isabelle_try` | Tries up to 12 proof candidates at once on the goal at a line, or [from a handle](#going-on-from-a-state), without editing the file. Candidates can be `by ...`, `apply ...`, a `proof ... qed` block, [an outline with `sorry`](#outlines), or `thm`, `term`, `value`, `find_theorems`, `quickcheck` and `nitpick`. Each candidate reports `proved`, `proved_with_sorry`, `goals_left`, `no_subgoals`, `error`, `timeout` or `output`, with its time. A try that takes longer than `wait_s` (20 s) goes on as a [job](#long-calls). |
 | `isabelle_sledgehammer` | Runs Sledgehammer and returns the proofs it found, after checking each one again. |
 | `isabelle_context` | The definitions of the constants in a goal, each with the fact to unfold it by; the variables and facts of the proof; and the library facts Sledgehammer's relevance filter ranks highest for the goal. |
 | `isabelle_profile` | The slowest lemmas of a theory, or its slowest commands. |
 | `isabelle_find_theorems` | `find_theorems` in the context of a line. |
+| `isabelle_job` | The answer of a call to one of the tools above that [went on in the background](#long-calls). |
 
 `isabelle_check` also lists every `sorry` and `oops` with the goals it skips.
 
@@ -100,34 +101,41 @@ commands that are checked. The relay that Claude Code starts passes calls on as 
 so a call made during a check isn't held up behind it. Claude Code also moves a tool call
 that has run for two minutes to a background task by itself and tells the agent when it
 ends; `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` sets that time in milliseconds. That timer is
-the client's, the same for every tool; `isabelle_try` hands over sooner on its own, as
-[described below](#long-tries).
+the client's, the same for every tool; the tools below hand over sooner on their own, as
+[described next](#long-calls).
 
-### Long tries
+### Long calls
 
-`isabelle_try` is over in a second or two. One that takes longer is waiting for the prover
-to reach its line, as after an edit or behind a slow command, or runs candidates with long
-timeouts. The call waits `wait_s` seconds (20 by default); then the try goes on without it,
-as a job, and the call answers with the job's id and where the prover is:
+`isabelle_state`, `isabelle_try`, `isabelle_sledgehammer`, `isabelle_context`,
+`isabelle_profile` and `isabelle_find_theorems` are over in a second or two when the prover
+has the line. One that takes longer is waiting for the prover to reach its line, as after an
+edit or behind a slow command (on a big theory, minutes), or runs a search or candidates with
+long timeouts. The call waits `wait_s` seconds (20 by default); then the work goes on without
+it, as a job, and the call answers with the job's id and where the prover is:
 
 ```
 isabelle_try goes on in the background as job j3 (trying 12 candidates at line 57, 10 s each; 20 s so far).
-Slow.thy is still being checked (14%): a candidate runs once the prover has reached its line.
+Slow.thy is still being checked (14%); the call may be waiting for the prover to reach its line.
 Running now:
   line 5: ML \<open>...\<close>
 Waiting for the prover: 3 commands (not started, or their proofs still being checked), the first at line 7: lemma ...
-Call isabelle_try with job: "j3" for its answer, waiting up to wait_s seconds (20 by default; 0 only looks), ...
+Call isabelle_job with job: "j3" for its answer, waiting up to wait_s seconds (20 by default; 0 only looks), ...
 ```
 
-The agent does other work, then calls `isabelle_try` with `job: "j3"` and nothing else. That
-waits up to `wait_s` for the answer, and returns it as the try would have, or says that the
-job still runs. `wait_s: 0` starts a try as a job at once, and with `job` only looks.
+The agent does other work, then calls `isabelle_job` with `job: "j3"`. That waits up to
+`wait_s` for the answer and returns it as the original call would have, or says that the job
+still runs. `wait_s: 0` starts a call as a job at once, and with `isabelle_job` only looks.
 
-The job is not tied to the call. A call cancelled before the hand-over cancels its try, as
-before; after it, nothing does, and the try runs to its end or its deadline (four minutes
-and more). The handles of its candidates are made when it ends, whether or not anyone
-waits. The extension keeps the newest 16 jobs, those that have ended going first, until the
-window reloads; an ended job answers again as often as it is asked.
+`isabelle_check` keeps its own way: it waits `timeout_s` and answers with how far the prover
+is, or answers at once with `wait: false`, as [described above](#long-checks); the prover
+keeps the state of a check, so asking again costs nothing.
+
+The job is not tied to the call. A call cancelled before the hand-over cancels its work, as
+before; after it, nothing does, and the work runs to its end or its deadline (four minutes
+and more; Sledgehammer to its timeout). The handles of a try's candidates are made when it
+ends, whether or not anyone waits. The extension keeps the newest 16 jobs, those that have
+ended going first, until the window reloads; an ended job answers again as often as it is
+asked.
 
 ### Goals of the agent's own
 

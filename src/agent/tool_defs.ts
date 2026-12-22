@@ -36,6 +36,14 @@ const goal = {
     'shows "..."` as they are.',
 }
 
+/** What the tools that can take long share: the call waits this long, then goes on without it. */
+const waitS = {
+  type: 'number', minimum: 0,
+  description: 'How long to wait for the answer. A call that is not done by then goes on in ' +
+    'the background as a job and answers with its id, for isabelle_job to collect. Default ' +
+    '20. 0: start it and answer at once.',
+}
+
 export const TOOL_DEFS: ToolDef[] = [
   {
     name: 'isabelle_check',
@@ -75,7 +83,7 @@ export const TOOL_DEFS: ToolDef[] = [
       'messages, as the infoview shows them.',
     inputSchema: {
       type: 'object',
-      properties: { path: thyPath, line, column },
+      properties: { path: thyPath, line, column, wait_s: waitS },
       required: ['path', 'line'],
     },
   },
@@ -103,9 +111,8 @@ export const TOOL_DEFS: ToolDef[] = [
       'Use it before writing a proof into the file, and to look up facts instead of ' +
       'guessing their names. ' +
       'A try that takes longer than `wait_s` (20 s) goes on in the background and answers ' +
-      'with a job id, usually because the prover has not reached the line yet or because ' +
-      'candidates have long timeouts: do other work, then call isabelle_try again with ' +
-      '`job` to collect it. `wait_s: 0` starts a long try in the background at once.',
+      'with a job id, to collect with isabelle_job: usually the prover has not reached the ' +
+      'line yet, or candidates have long timeouts.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -119,20 +126,9 @@ export const TOOL_DEFS: ToolDef[] = [
         },
         candidates: {
           type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12,
-          description: 'Isar texts to try, each on its own. Not needed with `job`.',
+          description: 'Isar texts to try, each on its own.',
         },
-        wait_s: {
-          type: 'number', minimum: 0,
-          description: 'How long to wait for the answer before the try goes on in the ' +
-            'background as a job. Default 20. 0: start it and answer at once; with `job`, ' +
-            'only look whether it is done.',
-        },
-        job: {
-          type: 'string',
-          description: 'The id of a try that went on in the background, like "j3": waits ' +
-            'for its answer (up to wait_s) and returns it, or says that it still runs. ' +
-            'Takes no other arguments.',
-        },
+        wait_s: waitS,
         timeout_s: { type: 'number', minimum: 0.1, description: 'Per candidate. Default 10.' },
         simp_stats: {
           type: 'boolean',
@@ -154,7 +150,7 @@ export const TOOL_DEFS: ToolDef[] = [
         },
         watch_limit: { type: 'integer', minimum: 1, description: 'Steps recorded. Default 20.' },
       },
-      /* No `required`: a call with `job` needs nothing else. */
+      required: ['candidates'],
     },
   },
   {
@@ -170,6 +166,7 @@ export const TOOL_DEFS: ToolDef[] = [
       properties: {
         path: thyPath, line, column, goal,
         timeout_s: { type: 'integer', minimum: 1, description: 'Default 30.' },
+        wait_s: waitS,
       },
       required: ['path', 'line'],
     },
@@ -198,6 +195,7 @@ export const TOOL_DEFS: ToolDef[] = [
           description: 'Default true. false: leave out the relevant facts, which take a few seconds.',
         },
         limit: { type: 'integer', minimum: 1, description: 'Relevant facts. Default 20.' },
+        wait_s: waitS,
       },
       required: [],
     },
@@ -231,6 +229,7 @@ export const TOOL_DEFS: ToolDef[] = [
         limit: { type: 'integer', minimum: 1, description: 'Rows. Default 10.' },
         min_s: { type: 'number', minimum: 0, description: 'Leave out rows below this. Default 0.1.' },
         timeout_s: { type: 'integer', minimum: 1, description: 'How long to wait for the check. Default 120.' },
+        wait_s: waitS,
       },
       required: ['path'],
     },
@@ -248,8 +247,31 @@ export const TOOL_DEFS: ToolDef[] = [
         path: thyPath,
         line: { ...line, description: '1-based line whose context to search. Default: the end of the theory.' },
         limit: { type: 'integer', minimum: 1, description: 'Default 40.' },
+        wait_s: waitS,
       },
       required: ['query', 'path'],
+    },
+  },
+  {
+    name: 'isabelle_job',
+    description:
+      'The answer of a call that went on in the background: isabelle_try, isabelle_state, ' +
+      'isabelle_sledgehammer, isabelle_context, isabelle_profile and isabelle_find_theorems ' +
+      'stop waiting after `wait_s` (20 s) and answer with a job id, like "j3", where the ' +
+      'prover is, and the commands it runs. Do other work, then call this with the id: it ' +
+      'waits up to `wait_s` for the answer and returns it as the call would have, or says ' +
+      'that the job still runs. A job that has ended answers again as often as asked. The ' +
+      'handles of a try are kept when it ends, whether or not anyone waits.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job: { type: 'string', description: 'The id the call answered with, like "j3".' },
+        wait_s: {
+          ...waitS,
+          description: 'How long to wait for the job to end. Default 20. 0: only look.',
+        },
+      },
+      required: ['job'],
     },
   },
 ]
@@ -270,8 +292,9 @@ export const SERVER_INSTRUCTIONS =
   'isabelle_find_theorems instead of guessing names. isabelle_profile finds slow proofs. A ' +
   'simplifier loop shows as a timeout with its rule cycle: drop that rule with `simp del:`. ' +
   'A long check need not hold you up: isabelle_check with `wait: false` returns the ' +
-  'progress at once, and the other tools work while the prover goes on. A try that takes ' +
-  'longer than 20 s goes on in the background as a job: collect it with isabelle_try `job`.'
+  'progress at once, and the other tools work while the prover goes on. Any other call ' +
+  'that takes longer than 20 s (`wait_s`) goes on in the background and answers with a job ' +
+  'id: do other work, then collect it with isabelle_job.'
 
 /** The answer of a tool when no VS Code window serves this folder. */
 export const NO_WINDOW =

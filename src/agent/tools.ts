@@ -148,11 +148,12 @@ const MAX_HANDLES = 256
 const NO_HANDLE = (id: string) => `There is no handle ${id} (any more): handles last until ` +
   `${MAX_HANDLES} newer ones are made, or the prover restarts. Start again from a line.`
 
-/** What an isabelle_try that went on in the background knows of itself. */
-interface TryJob { uri?: vscode.Uri }
+/** What a call that went on in the background knows of itself: the tool, and the theory it works
+    on, for saying where the prover is. */
+interface ToolJob { tool: string; uri?: vscode.Uri }
 
-const NO_JOB = (id: string) => `There is no job ${id}: jobs are made by an isabelle_try that ` +
-  'took longer than its wait_s, and last until the window reloads (the newest 16 are kept).'
+const NO_JOB = (id: string) => `There is no job ${id}: jobs are made by a call that took ` +
+  'longer than its wait_s, and last until the window reloads (the newest 16 are kept).'
 
 interface SledgehammerReply { error?: string; messages?: string[] }
 
@@ -190,10 +191,11 @@ const STALL_MS = 6000
 const STUCK_MS = 30000
 /** How long isabelle_state waits for a command that runs, for its own goals. */
 const RUNNING_WAIT_MS = 10000
-/** How long a call of isabelle_try waits for its answer before it goes on as a job. A try is
-    over in a second or two; one that takes longer is waiting for the prover to reach its
-    line, or runs candidates with long timeouts, and the agent has other work meanwhile. */
-const TRY_WAIT_S = 20
+/** How long a call waits for its answer before it goes on as a job, as `wait_s` says. These
+    tools are over in a second or two when the prover has the line; one that takes longer waits
+    for the prover to reach it, or runs a search or candidates with long timeouts, and the
+    agent has other work meanwhile. */
+const WAIT_S = 20
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
@@ -326,14 +328,18 @@ export class AgentTools {
     return createHash('sha1').update(lines.join('\n')).digest('hex')
   }
 
+  /* isabelle_check waits as long as `timeout_s`, and `wait: false` answers at once: it has its
+     own way to go on, since the prover keeps the state of a check, and answers at its timeout
+     with how far it is. The others go on as jobs, below. */
   readonly handlers: Record<string, ToolHandler> = {
     isabelle_check: (a, t, p) => this.run(() => this.check(a, t, p), t),
-    isabelle_state: (a, t, p) => this.run(() => this.state(a, t, p), t),
-    isabelle_try: (a, t, p) => this.tryTool(a, t, p),
-    isabelle_sledgehammer: (a, t, p) => this.run(() => this.sledgehammer(a, t, p), t),
-    isabelle_find_theorems: (a, t, p) => this.run(() => this.findTheorems(a, t, p), t),
-    isabelle_context: (a, t, p) => this.run(() => this.context(a, t, p), t),
-    isabelle_profile: (a, t, p) => this.run(() => this.profile(a, t, p), t),
+    isabelle_state: (a, t, p) => this.background('isabelle_state', a, t, p, (...w) => this.state(...w)),
+    isabelle_try: (a, t, p) => this.background('isabelle_try', a, t, p, (...w) => this.tryCandidates(...w)),
+    isabelle_sledgehammer: (a, t, p) => this.background('isabelle_sledgehammer', a, t, p, (...w) => this.sledgehammer(...w)),
+    isabelle_find_theorems: (a, t, p) => this.background('isabelle_find_theorems', a, t, p, (...w) => this.findTheorems(...w)),
+    isabelle_context: (a, t, p) => this.background('isabelle_context', a, t, p, (...w) => this.context(...w)),
+    isabelle_profile: (a, t, p) => this.background('isabelle_profile', a, t, p, (...w) => this.profile(...w)),
+    isabelle_job: (a, t, p) => this.collect(a, t, p),
   }
 
   /** `work`, while `what` is reported with the seconds it has taken, every second: for a
@@ -351,8 +357,8 @@ export class AgentTools {
     try { return await work() } finally { clearInterval(timer) }
   }
 
-  /** The tries that went on in the background, for the calls that collect them. */
-  private readonly jobs = new Jobs<TryJob>()
+  /** The calls that went on in the background, for isabelle_job. */
+  private readonly jobs = new Jobs<ToolJob>()
 
   /** The answer of a handler: its text, or its error as an answer with `isError`. */
   private settle(f: () => Promise<string | ToolResult>): Promise<ToolResult> {
@@ -662,10 +668,11 @@ export class AgentTools {
   /* isabelle_state */
 
   private async state(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     const uri = this.resolve(args)
     const position = this.position(uri, args)
+    this.describe(job, `the state at line ${position.line + 1} of ${path.basename(uri.fsPath)}`, uri)
     await this.load(client, uri, token)
     /* A command the prover has not reached is waited for; one that runs only for a while,
        since it may never end: then what it has is the answer. */
@@ -724,45 +731,68 @@ export class AgentTools {
     return reply
   }
 
-  /** The tool: a try runs as a job, which the call waits `wait_s` for. A try that takes longer
-      goes on without the call, so that the agent can do other work meanwhile, and answers with
-      the job's id; `job` collects it. The call that started it still cancels it, until then.
-      The handles a try makes are kept when it ends, whoever waits for it. */
-  private tryTool(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<ToolResult> {
+  /** A call of a tool that can take long runs as a job, which the call waits `wait_s` for. One
+      that takes longer goes on without the call, so that the agent can do other work meanwhile,
+      and answers with the job's id; isabelle_job collects it. The call that started it still
+      cancels it, until then. */
+  private background(tool: string, args: Record<string, unknown>,
+      token: vscode.CancellationToken | undefined, progress: Progress | undefined,
+      work: (args: Record<string, unknown>, token: vscode.CancellationToken | undefined,
+        progress: Progress | undefined, job: Job<ToolJob>) => Promise<string>)
+      : Promise<ToolResult> {
     return this.run(async () => {
-      const wait = Math.round(Math.max(0, num(args, 'wait_s') ?? TRY_WAIT_S) * 1000)
-      const named = str(args, 'job')
-      let job: Job<TryJob>
-      if (named) {
-        const found = this.jobs.get(named)
-        if (!found) throw new ToolError(NO_JOB(named))
-        job = found
-      } else {
-        job = startJob<TryJob>({}, (t, report, j) =>
-          this.settle(() => this.tryCandidates(args, t, report, j)))
-      }
+      const job = startJob<ToolJob>({ tool }, (t, report, j) =>
+        this.settle(() => work(args, t, report, j)))
       job.progress = progress
       let result: ToolResult | undefined
-      try { result = await waitFor(job, wait, token) }
+      try { result = await waitFor(job, this.waitMs(args), token) }
       finally { job.progress = undefined }
       if (result) return result
       if (token?.isCancellationRequested) {
-        if (!named) job.cancel()
+        job.cancel()
         return { text: 'Cancelled.', isError: true }
       }
-      if (!named) this.jobs.add(job)
-      return await this.stillRunning(job, !!named)
+      this.jobs.add(job)
+      return await this.stillRunning(job, false)
     }, token)
   }
 
+  /** isabelle_job: the answer of a job, or that it still runs. */
+  private collect(args: Record<string, unknown>, token?: vscode.CancellationToken,
+      progress?: Progress): Promise<ToolResult> {
+    return this.run(async () => {
+      const id = str(args, 'job')
+      if (!id) throw new ToolError('No job given.')
+      const job = this.jobs.get(id)
+      if (!job) throw new ToolError(NO_JOB(id))
+      job.progress = progress
+      let result: ToolResult | undefined
+      try { result = await waitFor(job, this.waitMs(args), token) }
+      finally { job.progress = undefined }
+      if (result) return result
+      if (token?.isCancellationRequested) return { text: 'Cancelled.', isError: true }
+      return await this.stillRunning(job, true)
+    }, token)
+  }
+
+  private waitMs(args: Record<string, unknown>): number {
+    return Math.round(Math.max(0, num(args, 'wait_s') ?? WAIT_S) * 1000)
+  }
+
+  /** Names a job for the answer that says it still runs: what it does, and where. */
+  private describe(job: Job<ToolJob> | undefined, label: string, uri?: vscode.Uri): void {
+    if (!job) return
+    job.label = label
+    if (uri) job.data.uri = uri
+  }
+
   /** What an agent is told of a job that has not ended: where it is, and how to collect it. */
-  private async stillRunning(job: Job<TryJob>, collected: boolean): Promise<string> {
+  private async stillRunning(job: Job<ToolJob>, collected: boolean): Promise<string> {
     const seconds = Math.round((Date.now() - job.started) / 1000)
-    const what = `${job.label || 'isabelle_try'}; ${seconds} s so far`
+    const what = `${job.label || job.data.tool}; ${seconds} s so far`
     const out = [collected ? `Job ${job.id} is still running (${what}).`
-      : `isabelle_try goes on in the background as job ${job.id} (${what}).`]
-    /* Whether the prover has the candidates' line yet is what it mostly waits for. */
+      : `${job.data.tool} goes on in the background as job ${job.id} (${what}).`]
+    /* Whether the prover has the line yet is what such a call mostly waits for. */
     const client = this.getClient()
     const uri = job.data.uri
     if (client && client.state === State.Running && uri) {
@@ -770,23 +800,23 @@ export class AgentTools {
         const status = await this.status(client, uri)
         if (status.status === 'pending') {
           const r = await client.sendRequest(AgentReport, { uri: this.asUri(client, uri) })
-          out.push(`${path.basename(uri.fsPath)} is still being checked (${status.percentage}%): ` +
-            'a candidate runs once the prover has reached its line.')
+          out.push(`${path.basename(uri.fsPath)} is still being checked (${status.percentage}%); ` +
+            'the call may be waiting for the prover to reach its line.')
           if (!r.error && !r.outdated) out.push(...this.formatProgress(r, false, false))
         }
       } catch { /* the job's own answer is what matters */ }
     }
-    out.push(`Call isabelle_try with job: "${job.id}" for its answer, waiting up to wait_s ` +
-      `seconds (${TRY_WAIT_S} by default; 0 only looks), or do other work first: the other ` +
-      'tools run meanwhile, and the handles of its candidates are kept as soon as it ends.')
+    out.push(`Call isabelle_job with job: "${job.id}" for its answer, waiting up to wait_s ` +
+      `seconds (${WAIT_S} by default; 0 only looks), or do other work first: the other tools ` +
+      'run meanwhile, and the handles of a try are kept as soon as it ends.')
     return out.join('\n')
   }
 
   private async tryCandidates(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress, job?: Job<TryJob>): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     const { from, origin, uri, position } = this.locate(client, args)
-    if (job) job.data.uri = uri
+    this.describe(job, 'isabelle_try', uri)
     const line = position.line + 1
     const candidates = strings(args, 'candidates').map(c => this.encode(c)).filter(c => c.trim())
     if (!candidates.length) throw new ToolError('No candidates given.')
@@ -796,7 +826,7 @@ export class AgentTools {
     const what = candidates.length === 1
       ? `trying ${shorten(candidates[0], 40)} ${where}`
       : `trying ${candidates.length} candidates ${where}, ${timeout_ms / 1000} s each`
-    if (job) job.label = what
+    this.describe(job, what)
     const goal = goalStatement(this.encode(str(args, 'goal') ?? ''))
     const reply = await this.ticking(progress, what, () => this.requestTry(client, uri, position, {
       from: from ?? '',
@@ -947,10 +977,11 @@ export class AgentTools {
   /* isabelle_context */
 
   private async context(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     needsVersion(client, 2)
     const { from, origin, uri, position } = this.locate(client, args)
+    this.describe(job, `looking up the context ${from ? `of ${from}` : `at line ${position.line + 1}`}`, uri)
     await this.load(client, uri, token)
     const relevant = args.relevant !== false
     const limit = Math.max(1, Math.round(num(args, 'limit') ?? 20))
@@ -1000,10 +1031,11 @@ export class AgentTools {
   /* isabelle_profile */
 
   private async profile(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     needsVersion(client, 2)
     const uri = this.resolve(args)
+    this.describe(job, `profiling ${path.basename(uri.fsPath)}`, uri)
     const timeout = (num(args, 'timeout_s') ?? 120) * 1000
     const start = Date.now()
     let status = await this.status(client, uri)
@@ -1040,12 +1072,13 @@ export class AgentTools {
   /* isabelle_sledgehammer */
 
   private async sledgehammer(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     const uri = this.resolve(args)
     const position = this.position(uri, args)
     const goal = goalStatement(this.encode(str(args, 'goal') ?? ''))
     const timeout_s = Math.round(num(args, 'timeout_s') ?? 30)
+    this.describe(job, `Sledgehammer at line ${position.line + 1}, timeout ${timeout_s} s`, uri)
     await this.load(client, uri, token)
     /* A job of the extended server, which goes on while the theory is edited; the server
        does not stop a request on $/cancelRequest, so a cancelled call cancels its job. */
@@ -1100,13 +1133,14 @@ export class AgentTools {
   /* isabelle_find_theorems */
 
   private async findTheorems(args: Record<string, unknown>, token?: vscode.CancellationToken,
-      progress?: Progress): Promise<string> {
+      progress?: Progress, job?: Job<ToolJob>): Promise<string> {
     const client = await this.client(token, progress)
     const uri = this.resolve(args)
     const query = str(args, 'query')
     if (!query) throw new ToolError('No query given.')
     const limit = Math.max(1, Math.round(num(args, 'limit') ?? 40))
     const position = this.position(uri, args, 'end')
+    this.describe(job, `searching the facts at line ${position.line + 1} of ${path.basename(uri.fsPath)}`, uri)
     const reply = await this.ticking(progress,
       `searching the facts at line ${position.line + 1} of ${path.basename(uri.fsPath)}`,
       () => this.requestTry(client, uri, position,
